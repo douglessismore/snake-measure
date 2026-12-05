@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Phone camera test</title>
+<style>
+:root{--bg:#10140f;--ink:#eef0e6;--dim:#9aa392;--ok:#7fd18b;--bad:#ef8a6b;--wait:#d8c67a}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,sans-serif}
+header{padding:16px 18px 8px}
+h1{font-size:22px;margin:0 0 4px}
+header p{margin:0;color:var(--dim);font-size:14px}
+.stage{position:relative;margin:8px 12px;border-radius:14px;overflow:hidden;background:#000;aspect-ratio:3/4}
+video,#ov{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.bubble{position:absolute;left:50%;top:50%;width:84px;height:84px;margin:-42px 0 0 -42px;border:2px solid rgba(255,255,255,.7);border-radius:50%}
+.bubble i{position:absolute;left:50%;top:50%;width:22px;height:22px;margin:-11px 0 0 -11px;border-radius:50%;background:var(--wait);transition:transform .08s linear}
+.hud{position:absolute;left:10px;right:10px;bottom:10px;display:flex;gap:8px;flex-wrap:wrap}
+.hud span{background:rgba(0,0,0,.55);padding:4px 10px;border-radius:99px;font-size:14px}
+.btns{display:flex;gap:10px;padding:10px 12px;flex-wrap:wrap}
+button{flex:1 1 140px;min-height:48px;border:0;border-radius:12px;font:600 16px system-ui;background:#2c3a2a;color:var(--ink)}
+button.primary{background:var(--ok);color:#0d1a0e}
+button:disabled{opacity:.45}
+ul{list-style:none;margin:0;padding:6px 18px 30px}
+li{display:grid;grid-template-columns:28px 1fr;gap:4px 8px;padding:9px 0;border-bottom:1px solid #263024}
+li b{font-weight:600}
+li small{grid-column:2;color:var(--dim);font-size:14px;overflow-wrap:anywhere}
+.s{font-weight:700}.s.ok{color:var(--ok)}.s.bad{color:var(--bad)}.s.wait{color:var(--wait)}
+#shot{display:block;max-width:calc(100% - 24px);margin:0 12px;border-radius:10px}
+</style>
+</head>
+<body>
+<header>
+  <h1>Snake app: phone capability test</h1>
+  <p>Tap Start, allow the camera, then point the phone straight down at the tray with a few pennies on it.</p>
+</header>
+
+<div class="stage">
+  <video id="v" playsinline muted></video>
+  <canvas id="ov"></canvas>
+  <div class="bubble"><i id="dot"></i></div>
+  <div class="hud"><span id="hTilt">tilt –</span><span id="hCoins">pennies –</span><span id="hFps">analysis – fps</span></div>
+</div>
+
+<div class="btns">
+  <button class="primary" id="bStart">Start</button>
+  <button id="bShot" disabled>Take full-res photo</button>
+  <button id="bBuzz" disabled>Test vibration</button>
+  <button id="bSend" disabled>Send results to Mac</button>
+</div>
+<img id="shot" alt="">
+<ul id="list"></ul>
+
+<script>
+{
+const R = {};          // results sent back to the Mac
+const rows = [
+  ['secure','Secure page (needed for camera)'],
+  ['camera','Live camera'],
+  ['stream','Live preview resolution'],
+  ['analysis','Live image analysis speed'],
+  ['tilt','Tilt sensor'],
+  ['photo','Full-resolution photo'],
+  ['vibrate','Vibration'],
+];
+const $ = id => document.getElementById(id);
+const list = $('list');
+list.innerHTML = rows.map(([k,label]) =>
+  `<li id="r-${k}"><span class="s wait">…</span><b>${label}</b><small>not tested yet</small></li>`).join('');
+function set(k, state, detail){
+  R[k] = {state, detail};
+  const li = $('r-'+k), s = li.querySelector('.s');
+  s.className = 's ' + (state === true ? 'ok' : state === false ? 'bad' : 'wait');
+  s.textContent = state === true ? '✓' : state === false ? '✗' : '…';
+  li.querySelector('small').textContent = detail;
+}
+R.userAgent = navigator.userAgent;
+set('secure', window.isSecureContext, window.isSecureContext ? 'yes: ' + location.origin : 'no: camera will be refused on ' + location.origin);
+
+let track = null;
+const v = $('v'), ov = $('ov'), octx = ov.getContext('2d');
+const small = document.createElement('canvas'), sctx = small.getContext('2d', {willReadFrequently:true});
+
+async function start(){
+  $('bStart').disabled = true;
+  try {
+    const s = await navigator.mediaDevices.getUserMedia({audio:false, video:{
+      facingMode:{ideal:'environment'}, width:{ideal:3840}, height:{ideal:2160}}});
+    v.srcObject = s; await v.play();
+    track = s.getVideoTracks()[0];
+    const st = track.getSettings();
+    set('camera', true, track.label || 'back camera');
+    set('stream', true, `${st.width}×${st.height} at ${Math.round(st.frameRate||0)} fps`);
+    R.trackCaps = track.getCapabilities ? track.getCapabilities() : null;
+    $('bShot').disabled = false;
+    requestAnimationFrame(loop);
+  } catch(e){ set('camera', false, e.name + ': ' + e.message); }
+  startTilt();
+  $('bBuzz').disabled = false; $('bSend').disabled = false;
+}
+
+// --- live analysis: count copper blobs on a 240px-wide frame, as a speed test
+let frames = 0, t0 = performance.now(), best = 0;
+function loop(){
+  if (v.videoWidth){
+    const w = 240, h = Math.round(240 * v.videoHeight / v.videoWidth);
+    small.width = w; small.height = h;
+    sctx.drawImage(v, 0, 0, w, h);
+    const d = sctx.getImageData(0, 0, w, h).data, m = new Uint8Array(w*h);
+    for (let i = 0, p = 0; p < w*h; i += 4, p++){
+      const r = d[i], g = d[i+1], b = d[i+2];
+      m[p] = (r > g + 25 && r > b + 25 && r > 70) ? 1 : 0;   // coppery
+    }
+    const blobs = countBlobs(m, w, h);
+    ov.width = ov.clientWidth; ov.height = ov.clientHeight;
+    octx.clearRect(0,0,ov.width,ov.height);
+    const sx = ov.width / w, sy = ov.height / h, sc = Math.max(sx, sy);
+    const ox = (ov.width - w*sc)/2, oy = (ov.height - h*sc)/2;
+    octx.strokeStyle = '#7fd18b'; octx.lineWidth = 2;
+    for (const c of blobs){ octx.beginPath(); octx.arc(ox + c.x*sc, oy + c.y*sc, Math.max(8, c.r*sc), 0, 7); octx.stroke(); }
+    $('hCoins').textContent = `pennies ${blobs.length}`;
+    frames++;
+    const dt = performance.now() - t0;
+    if (dt > 1000){
+      const fps = frames * 1000 / dt; best = Math.max(best, fps);
+      $('hFps').textContent = `analysis ${fps.toFixed(0)} fps`;
+      set('analysis', fps >= 8, `${fps.toFixed(1)} frames/s analysed (best ${best.toFixed(1)})`);
+      frames = 0; t0 = performance.now();
+    }
+  }
+  requestAnimationFrame(loop);
+}
+function countBlobs(m, w, h){
+  const seen = new Uint8Array(w*h), out = [], stack = [];
+  for (let p = 0; p < w*h; p++){
+    if (!m[p] || seen[p]) continue;
+    let n = 0, sx = 0, sy = 0; stack.push(p); seen[p] = 1;
+    while (stack.length){
+      const q = stack.pop(), x = q % w, y = (q / w) | 0; n++; sx += x; sy += y;
+      for (const o of [q-1, q+1, q-w, q+w]){
+        if (o >= 0 && o < w*h && m[o] && !seen[o] && Math.abs((o % w) - x) <= 1){ seen[o] = 1; stack.push(o); }
+      }
+    }
+    if (n >= 12 && n <= 600) out.push({x: sx/n, y: sy/n, r: Math.sqrt(n/Math.PI)});
+  }
+  return out;
+}
+
+// --- tilt: angle between the phone's screen normal and gravity
+function startTilt(){
+  let got = false;
+  const timer = setTimeout(() => { if (!got) set('tilt', false, 'no motion events arrived in 3 s'); }, 3000);
+  window.addEventListener('devicemotion', e => {
+    const a = e.accelerationIncludingGravity; if (!a || a.x == null) return;
+    got = true; clearTimeout(timer);
+    const g = Math.hypot(a.x, a.y, a.z) || 1;
+    const tilt = Math.acos(Math.min(1, Math.abs(a.z) / g)) * 180 / Math.PI;
+    $('hTilt').textContent = `tilt ${tilt.toFixed(1)}°`;
+    const dot = $('dot');
+    dot.style.transform = `translate(${(-a.x/g)*120}px, ${(a.y/g)*120}px)`;
+    dot.style.background = tilt < 1 ? 'var(--ok)' : tilt < 4 ? 'var(--wait)' : 'var(--bad)';
+    set('tilt', true, `reading live: ${tilt.toFixed(1)}° from flat`);
+  });
+}
+
+// --- full-resolution still from the same camera stream
+async function shot(){
+  if (!track) return;
+  if (!('ImageCapture' in window)){ set('photo', false, 'ImageCapture not supported: would fall back to a video frame'); return; }
+  try {
+    const ic = new ImageCapture(track);
+    let capsTxt = '';
+    try { const pc = await ic.getPhotoCapabilities(); capsTxt = ` (camera max ${pc.imageWidth.max}×${pc.imageHeight.max})`;
+          R.photoCaps = {w: pc.imageWidth.max, h: pc.imageHeight.max}; } catch(e){}
+    const t = performance.now();
+    const blob = await ic.takePhoto(R.photoCaps ? {imageWidth: R.photoCaps.w, imageHeight: R.photoCaps.h} : undefined);
+    const bmp = await createImageBitmap(blob);
+    set('photo', bmp.width * bmp.height >= 8e6, `${bmp.width}×${bmp.height}, ${(blob.size/1e6).toFixed(1)} MB in ${((performance.now()-t)/1000).toFixed(1)} s${capsTxt}`);
+    $('shot').src = URL.createObjectURL(blob);
+  } catch(e){ set('photo', false, e.name + ': ' + e.message); }
+}
+
+function buzz(){
+  const ok = 'vibrate' in navigator && navigator.vibrate([60, 60, 60]);
+  set('vibrate', !!ok, ok ? 'vibration call accepted (did you feel it?)' : 'not supported');
+}
+
+async function send(){
+  try {
+    const r = await fetch('/report', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(R)});
+    $('bSend').textContent = r.ok ? 'Sent ✓' : 'Send failed';
+  } catch(e){ $('bSend').textContent = 'Send failed'; }
+}
+
+$('bStart').addEventListener('click', start);
+$('bShot').addEventListener('click', shot);
+$('bBuzz').addEventListener('click', buzz);
+$('bSend').addEventListener('click', send);
+}
+</script>
+</body>
+</html>
