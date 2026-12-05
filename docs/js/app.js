@@ -218,7 +218,7 @@ async function setupScreen() {
       ${sp.setupNote ? html`<p class="note">${sp.setupNote}</p>` : ''}
       <ol class="checklist">
         <li><b>A plain green tray or mat</b><span>A plain colour gives ${isHer(a) ? 'her' : 'them'} a crisp outline.</span></li>
-        <li><b>6 to 8 pennies near the edges</b><span>Spread out, flat, and not touching ${isHer(a) ? 'her' : 'them'}.</span></li>
+        <li><b>6 to 8 pennies, spread wide</b><span>Out toward the corners, flat, not touching ${isHer(a) ? 'her' : 'them'}.</span></li>
         <li><b>Bright, even light</b><span>Indoor daylight is best. No direct sun, no flash.</span></li>
       </ol>
       <div class="actions">
@@ -330,6 +330,14 @@ async function cameraScreen() {
           g.lineWidth = 2.5; g.strokeStyle = c.clear ? LICHEN : AMBER; g.setLineDash(c.clear ? [] : [4, 4]); g.stroke();
         }
         g.setLineDash([]);
+        // pennies bunched up: show the small patch they cover
+        if (ev.bunched && ev.pennyHull.length >= 3) {
+          g.beginPath();
+          ev.pennyHull.forEach(([x, y], i) => (i ? g.lineTo : g.moveTo).call(g, ox + x * sx, oy + y * sx));
+          g.closePath();
+          g.fillStyle = 'rgba(245,164,83,0.12)'; g.fill();
+          g.setLineDash([6, 6]); g.lineWidth = 2; g.strokeStyle = AMBER; g.stroke(); g.setLineDash([]);
+        }
         // frame corners
         const L = 28, m = 14;
         g.strokeStyle = ev.allOk ? LICHEN : 'rgba(255,255,255,0.92)'; g.lineWidth = ev.allOk ? 3.5 : 3; g.lineCap = 'round';

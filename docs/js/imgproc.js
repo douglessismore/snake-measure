@@ -36,6 +36,22 @@ export function classify(r, g, b) {
   return (copper ? 1 : 0) | (pale || orange ? 2 : 0) | (tray ? 4 : 0);
 }
 
+// Convex hull (monotone chain) of [x, y] points, and its area.
+export function hull(pts) {
+  const p = [...pts].sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  if (p.length < 3) return p;
+  const cross = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+  const lo = [], hi = [];
+  for (const q of p) { while (lo.length > 1 && cross(lo[lo.length - 2], lo[lo.length - 1], q) <= 0) lo.pop(); lo.push(q); }
+  for (let i = p.length - 1; i >= 0; i--) { const q = p[i]; while (hi.length > 1 && cross(hi[hi.length - 2], hi[hi.length - 1], q) <= 0) hi.pop(); hi.push(q); }
+  return lo.slice(0, -1).concat(hi.slice(0, -1));
+}
+export function polygonArea(poly) {
+  let A = 0;
+  for (let i = 0; i < poly.length; i++) { const p = poly[i], q = poly[(i + 1) % poly.length]; A += p[0] * q[1] - q[0] * p[1]; }
+  return Math.abs(A) / 2;
+}
+
 // Convex hull of a mask (from each row's leftmost/rightmost pixel), filled. Used to
 // keep only what lies on the tray, so a bright floor or a hand at the edge of the
 // frame can't be mistaken for her.
@@ -51,12 +67,7 @@ export function hullMask(m, w, h) {
   }
   const out = new Uint8Array(w * h);
   if (pts.length < 6) return out;
-  pts.sort((p, q) => p[0] - q[0] || p[1] - q[1]);
-  const cross = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
-  const lo = [], hi = [];
-  for (const p of pts) { while (lo.length >= 2 && cross(lo[lo.length - 2], lo[lo.length - 1], p) <= 0) lo.pop(); lo.push(p); }
-  for (let i = pts.length - 1; i >= 0; i--) { const p = pts[i]; while (hi.length >= 2 && cross(hi[hi.length - 2], hi[hi.length - 1], p) <= 0) hi.pop(); hi.push(p); }
-  const poly = lo.slice(0, -1).concat(hi.slice(0, -1));
+  const poly = hull(pts);
   // scanline fill (pixel centres), inclusive of the hull's own pixels
   for (let y = 0; y < h; y++) {
     let xmin = Infinity, xmax = -Infinity;

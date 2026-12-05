@@ -1,12 +1,18 @@
 // Turns one live analysis (+ the phone's tilt) into the four checks and the single
 // most useful instruction, in priority order: tray, level, find her, framing,
 // height, pennies. Pure, so it can be tested without a camera.
+import { hull, polygonArea } from './imgproc.js';
 
 export const LEVEL_OK_DEG = 3;          // the pennies correct the rest of the tilt exactly
 // Penny radius in a full-resolution (4080 px) photo. The engine measures penny
 // edges best between these; it rejects pennies smaller than ~50 px.
 export const PENNY_R_MIN = 58, PENNY_R_MAX = 125;
 export const PHOTO_LONG_SIDE = 4080;
+// Pennies must cover at least this share of the frame (the area of the shape they
+// outline). On the test photos, length error grew steadily as pennies bunched up:
+// typical 0.04 in when they spanned >20% of the frame, 0.10 in at 8-12%, 0.23 in
+// under 4%. Real setups with pennies near the edges spanned 22-29%.
+export const MIN_SPREAD = 0.10;
 
 const median = (a) => { const s = [...a].sort((x, y) => x - y); return s[Math.floor(s.length / 2)]; };
 const SIDE_WORD = { top: 'forward', bottom: 'back toward you', left: 'left', right: 'right' };
@@ -17,6 +23,9 @@ export function evaluate(a, motion, photoLong = PHOTO_LONG_SIDE) {
   const clear = a.coins.filter((c) => c.clear);
   const blocked = a.coins.length - clear.length;
   const rPhoto = clear.length ? median(clear.map((c) => c.r)) * scale : null;
+  const pennyHull = hull(clear.map((c) => [c.x, c.y]));
+  const spread = clear.length >= 3 ? polygonArea(pennyHull) / (a.w * a.h) : 0;
+  const bunched = clear.length >= 3 && spread < MIN_SPREAD;
   const tilt = motion && motion.tiltDeg != null ? motion.tiltDeg : null;
   const body = a.body;
   const touching = body ? Object.keys(body.touches).filter((k) => body.touches[k]) : [];
@@ -24,8 +33,8 @@ export function evaluate(a, motion, photoLong = PHOTO_LONG_SIDE) {
   const checks = {
     level: { ok: tilt == null || tilt <= LEVEL_OK_DEG,
       text: tilt == null ? 'No tilt sensor' : tilt <= LEVEL_OK_DEG ? `Level (${tilt.toFixed(1)}°)` : `Tilted ${tilt.toFixed(1)}°` },
-    pennies: { ok: clear.length >= 3,
-      text: clear.length ? `${clear.length} locked${blocked ? `, ${blocked} blocked` : ''}` : 'None found yet' },
+    pennies: { ok: clear.length >= 3 && !bunched,
+      text: !clear.length ? 'None found yet' : bunched ? `${clear.length} locked, bunched up` : `${clear.length} locked${blocked ? `, ${blocked} blocked` : ''}` },
     body: { ok: Boolean(body) && touching.length === 0,
       text: !body ? 'Not found yet' : touching.length ? `Cut off at the ${touching.join(' & ')}` : 'Nose and tail in frame' },
     height: { ok: rPhoto != null && rPhoto >= PENNY_R_MIN && rPhoto <= PENNY_R_MAX,
@@ -53,10 +62,11 @@ export function evaluate(a, motion, photoLong = PHOTO_LONG_SIDE) {
     }
   } else if (rPhoto != null && rPhoto > PENNY_R_MAX) tip = say('Raise the phone a little', 'A little higher keeps every penny sharp and in view.', { arrow: 'up' });
   else if (rPhoto != null && rPhoto < PENNY_R_MIN) tip = say('Lower the phone a little', 'Closer gives crisper penny edges, so a truer length.', { arrow: 'down' });
+  else if (bunched) tip = say('Spread the pennies out', 'Move a few toward the corners. Wider spread, truer length.', { bunched: true });
   else if (!checks.pennies.ok) tip = say('Show at least 3 pennies', blocked ? 'Some pennies are touching her or cut off. Nudge them clear.' : 'Flat, fully in view, and not touching her.');
   else tip = say('Perfect. Hold still.', 'It snaps on its own when she pauses.', { kind: 'good' });
 
-  return { checks, nOk, allOk: nOk === 4 && a.trayFound, tip, rPhoto, tilt };
+  return { checks, nOk, allOk: nOk === 4 && a.trayFound, tip, rPhoto, tilt, spread, bunched, pennyHull };
 }
 
 // Phone tilt from gravity. Screen up = camera straight down = level.
