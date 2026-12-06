@@ -8,8 +8,9 @@ import { SPECIES } from './species.js';
 import { analyzeFrame, footprintChange } from './live.js';
 import { evaluate, PHOTO_LONG_SIDE } from './guide.js';
 import { openCamera, takePhoto, watchMotion } from './camera.js';
-import { combine, remeasure, adjustSpine } from './engine.js';
+import { combine, remeasure, adjustSpine, camera, lengthMM } from './engine.js';
 import { resized } from './photos.js';
+import { playReveal } from './reveal.js';
 
 const app = document.getElementById('app');
 const state = { animals: [], current: 'hognose', session: null };
@@ -533,6 +534,7 @@ async function resultScreen() {
         <div class="dim" data-sub>${(sum.lengthMM / 10).toFixed(1)} cm · give or take ${fmtPlusMinus(sum.plusMinusMM)} inch</div>
       </div>
       <div class="figure">${photoFigure({ url: view.url, w: view.result.width, h: view.result.height, spine: geo.spine, frame: view.result.spine, coins: view.result.coins, adjustable: s.adjust })}
+        ${s.adjust ? '' : html`<button class="reveal-btn glass" data-act="reveal">${icons.ruler()} Pull the string</button>`}
       </div>
       <div class="fig-cap ${s.adjust ? 'ok' : 'dim'}">${s.adjust ? (svl ? 'Drag the tail marker to the vent.' : 'Drag a marker onto the nose or the tail tip.') : `Measured along the spine, ${sp.measureLabel}.`}</div>
       ${ok.length > 1 ? html`<div class="shot-strip">${ok.map((x, i) => html`
@@ -569,6 +571,13 @@ async function resultScreen() {
           view.included = !view.included; s.viewShot = view; route();
         } else if (b.dataset.act === 'retake') { e.preventDefault(); newSession('auto'); go('#camera'); }
         else if (b.dataset.act === 'save') { b.disabled = true; b.textContent = 'Saving…'; await saveSession(); }
+        else if (b.dataset.act === 'reveal') {
+          b.disabled = true;
+          const cam = camera(view.result.width, view.result.height, view.result.focalPx);
+          const { cum } = lengthMM(cam, view.result.plane, geo.spine, geo.radiusPx);
+          await playReveal({ photoUrl: view.url, spine: geo.spine, cumMM: cum, lengthMM: sum.lengthMM, title: animalName(a), sub: sp.measureLabel });
+          b.disabled = false;
+        }
       };
       app.addEventListener('click', onClick);
       // drag the nose / tail markers

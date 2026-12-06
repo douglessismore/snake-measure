@@ -238,5 +238,21 @@ p { margin: 0; }
 .status { font-size: 14px; color: var(--dim); line-height: 1.45; }
 .howto { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 8px; font-size: 14px; line-height: 1.45; color: var(--body); }
 
+/* ---------- string reveal */
+.reveal-btn { position: absolute; right: 10px; bottom: 10px; display: flex; align-items: center; gap: 6px; height: 36px; padding: 0 14px; border: 0; border-radius: 18px; color: var(--lichen); font: 600 14px var(--sans); cursor: pointer; }
+.reveal-btn[disabled] { color: var(--dim); }
+.reveal { position: fixed; inset: 0; z-index: 90; background: #0A0F0C; overflow: hidden; }
+.reveal canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.reveal-title { position: absolute; top: max(28px, env(safe-area-inset-top)); left: 24px; right: 72px; font: italic 400 26px/1.2 var(--serif); color: var(--ink); }
+.reveal-x { position: absolute; top: max(22px, env(safe-area-inset-top)); right: 16px; border: 0; font-size: 22px; cursor: pointer; }
+.reveal-foot { position: absolute; left: 0; right: 0; bottom: max(24px, env(safe-area-inset-bottom)); display: flex; flex-direction: column; align-items: center; gap: 2px; }
+.reveal-num { display: flex; align-items: baseline; gap: 8px; opacity: 0; transition: opacity 0.4s; }
+.reveal-num [data-num] { font-size: 72px; line-height: 1; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.reveal-num .unit { font-size: 22px; color: var(--dim); }
+.reveal-sub { color: var(--dim); font-size: 15px; opacity: 0; transition: opacity 0.4s; }
+.reveal.counted .reveal-num, .reveal.counted .reveal-sub { opacity: 1; }
+.reveal-replay { min-height: 40px; margin-top: 8px; padding: 0 22px; border: 0; cursor: pointer; }
+.reveal-replay[hidden] { display: none; }
+
 /* ---------- test copy marker (snake-measure-beta) */
 body.beta::after { content: 'TEST VERSION'; position: fixed; top: 0; left: 50%; transform: translateX(-50%); z-index: 100; padding: 2px 10px; border-radius: 0 0 8px 8px; background: var(--amber); color: #0E1511; font: 700 10px/1.4 'Inter Tight', sans-serif; letter-spacing: 0.08em; pointer-events: none; }

@@ -21,6 +21,7 @@ export const icons = {
   trash: () => ic('<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>', 18, 1.8),
   pencil: () => ic('<path d="M4 20l4-1 11-11-3-3L5 16z"/>', 16, 1.8),
   images: () => ic('<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 16l5-5 4 4 3-3 6 6"/>', 18, 1.8),
+  ruler: () => ic('<path d="M4 16L16 4l4 4L8 20z"/><path d="M8 12l2 2M11 9l2 2M14 6l2 2"/>', 16, 1.8),
   leaf: () => ic('<path d="M4 18c4-1 6-5 8-10 1 4 4 7 8 8"/>', 16, 1.8),
   logo: () => raw('<svg width="26" height="14" viewBox="0 0 26 14" aria-hidden="true"><path d="M1 12h24M1 12V5M7 12V8M13 12V3M19 12V8M25 12V5" stroke="#B8E86A" stroke-width="1.6" fill="none" stroke-linecap="round"/></svg>'),
 };

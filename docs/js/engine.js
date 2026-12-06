@@ -424,12 +424,14 @@ export function lengthMM(cam, plane, spine, radiusPx, height = 'round') {
     }
   }
   let L = 0, prev = null;
+  const cum = new Float64Array(spine.length);     // mm along the body to each spine point
   for (let i = 0; i < spine.length; i++) {
     const s = (dTray - hgt[i]) / rn[i], X = [rays[i][0] * s, rays[i][1] * s, rays[i][2] * s];
     if (prev) L += Math.hypot(X[0] - prev[0], X[1] - prev[1], X[2] - prev[2]);
+    cum[i] = L;
     prev = X;
   }
-  return { L, maxHeightMM: Math.max(...hgt) };
+  return { L, cum, maxHeightMM: Math.max(...hgt) };
 }
 
 // Move the nose / tail ends to user-placed points: trim the spine to the nearest
