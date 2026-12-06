@@ -1,7 +1,11 @@
 // On-device storage (IndexedDB): animals, measurements, and photo blobs.
 // Everything is saved here first, then copied to Google (see sync.js), so a
 // measurement is never lost to a bad connection.
-const DB_NAME = 'snake-measure', VERSION = 1;
+// The test copy (served from /snake-measure-beta/) shares the github.io origin with
+// the real app, so it keeps its own journal and settings under separate names.
+export const IS_BETA = location.pathname.includes('-beta');
+const NS = IS_BETA ? '-beta' : '';
+const DB_NAME = `snake-measure${NS}`, VERSION = 1;
 let dbp = null;
 
 function db() {
@@ -62,7 +66,7 @@ export const getBlob = (key) => tx('blobs', 'readonly', (s) => s.get(key));
 export const deleteBlob = (key) => tx('blobs', 'readwrite', (s) => s.delete(key));
 
 // ---------------------------------------------------------------- settings
-const SETTINGS_KEY = 'snake-measure-settings';
+const SETTINGS_KEY = `snake-measure${NS}-settings`;
 export function settings() {
   try { return JSON.parse(localStorage.getItem(SETTINGS_KEY)) || {}; } catch { return {}; }
 }

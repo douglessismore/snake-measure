@@ -289,8 +289,9 @@ async function cameraScreen() {
         for (let i = 0; i < Math.max(TARGET_PHOTOS, shots.length); i++) {
           const x = shots[i];
           if (!x) slots.push(html`<div class="slot empty"></div>`);
-          else slots.push(html`<div class="slot ${x.status}" style="background-image:url('${x.url}')">
-            <span>${x.status === 'processing' ? 'measuring…' : x.status === 'ok' ? html`${fmtIn(x.lengthMM)}″` : 'retake'}</span></div>`);
+          else slots.push(html`<div class="slot ${x.status}" style="background-image:url('${x.url}')" ${x.status === 'fail' ? raw(`data-why="${i}"`) : ''}>
+            <button class="slot-x" data-remove="${i}" aria-label="Remove this photo">×</button>
+            <span>${x.status === 'processing' ? 'measuring…' : x.status === 'ok' ? html`${fmtIn(x.lengthMM)}″` : 'failed · why?'}</span></div>`);
         }
         $('[data-shots]').innerHTML = String(html`${slots}`);
         const btn = $('[data-act="manual"]');
@@ -446,6 +447,12 @@ async function cameraScreen() {
           $('[data-tip-sub]').textContent = err.name === 'NotAllowedError' ? 'Allow camera access for this site in Chrome, then come back.' : err.message;
         }
       })();
+      // × removes a photo; tapping a failed one says why it failed
+      $('[data-shots]').addEventListener('click', (e) => {
+        const rm = e.target.closest('[data-remove]'), why = e.target.closest('[data-why]');
+        if (rm) { const [x] = s.shots.splice(+rm.dataset.remove, 1); URL.revokeObjectURL(x.url); renderShots(); }
+        else if (why) toast(s.shots[+why.dataset.why].error, 'warn');
+      });
       app.querySelector('[data-act="manual"]').addEventListener('click', () => {
         if (goodShots(s).length) go('#result'); else capture();
       });
@@ -881,6 +888,7 @@ const SCREENS = { home: homeScreen, setup: setupScreen, camera: cameraScreen, re
 
 // ---------------------------------------------------------------- start
 (async () => {
+  if (store.IS_BETA) { document.body.classList.add('beta'); document.title = 'Snake Measure (test)'; }
   state.current = store.settings().current || 'hognose';
   state.animals = await store.animals();
   if (!animal()) state.current = 'hognose';
