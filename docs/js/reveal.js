@@ -63,10 +63,17 @@ export async function playReveal({ photoUrl, spine, cumMM, lengthMM, title, sub 
     const dpr = window.devicePixelRatio || 1, W = el.clientWidth, H = el.clientHeight;
     canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr);
     const R = { x: PAD.side, y: PAD.top, w: W - 2 * PAD.side, h: H - PAD.top - PAD.bottom };
-    const P = Math.min(R.w / photo.naturalWidth, R.h / photo.naturalHeight);
+    // The string keeps its on-screen length as it straightens (the ruler is drawn
+    // at the photo's own scale), so the photo is sized for the straight string to fit.
+    let pxLen = 0;
+    for (let c = 1; c < n; c++) pxLen += Math.hypot(pts[2 * c] - pts[2 * c - 2], pts[2 * c + 1] - pts[2 * c - 1]);
+    const P = Math.min(R.w / photo.naturalWidth, R.h / photo.naturalHeight, (R.h * 0.97) / pxLen);
     const ox = R.x + (R.w - photo.naturalWidth * P) / 2, oy = R.y + (R.h - photo.naturalHeight * P) / 2;
-    const F = (R.h * 0.97) / lengthMM;            // screen px per mm once straight
-    const end = { x: R.x + R.w * 0.8, y: R.y + R.h / 2 };
+    const F = (pxLen * P) / lengthMM;             // screen px per mm: same as on the photo, on average
+    // straight string just right of the photo when there's room (wide screens),
+    // otherwise over the photo's right side (phones)
+    const beside = ox + photo.naturalWidth * P + 46;
+    const end = { x: beside <= R.x + R.w - 12 ? beside : R.x + R.w * 0.8, y: R.y + R.h / 2 };
     const p = new Float64Array(n * 2);
     for (let c = 0; c < n; c++) { p[2 * c] = ox + pts[2 * c] * P; p[2 * c + 1] = oy + pts[2 * c + 1] * P; }
     // on-screen length of each segment while it lies on her

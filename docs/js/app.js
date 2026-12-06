@@ -537,7 +537,7 @@ async function resultScreen() {
         <div class="dim" data-sub>${(sum.lengthMM / 10).toFixed(1)} cm · give or take ${fmtPlusMinus(sum.plusMinusMM)} inch</div>
       </div>
       <div class="figure">${photoFigure({ url: view.url, w: view.result.width, h: view.result.height, spine: geo.spine, frame: view.result.spine, coins: view.result.coins, adjustable: s.adjust })}
-        ${s.adjust ? '' : html`<button class="reveal-btn glass" data-act="reveal">${icons.ruler()} Pull the string</button>`}
+        ${s.adjust ? '' : html`<button class="reveal-btn glass" data-act="reveal" aria-label="Replay the measuring string">${icons.play()} Replay</button>`}
       </div>
       <div class="fig-cap ${s.adjust ? 'ok' : 'dim'}">${s.adjust ? html`${svl ? 'Drag the tail marker to the vent.' : 'Drag a marker onto the nose or the tail tip.'} <button class="link" data-act="adjust">Done</button>` : `Measured along the spine, ${sp.measureLabel}.`}</div>
       ${ok.length > 1 ? html`<div class="shot-strip">${ok.map((x, i) => html`
@@ -564,6 +564,11 @@ async function resultScreen() {
     mount() {
       sessionListener = () => route();
       const svg = app.querySelector('.photo-fig');
+      const reveal = () => {
+        const cam = camera(view.result.width, view.result.height, view.result.focalPx);
+        const { cum } = lengthMM(cam, view.result.plane, geo.spine, geo.radiusPx);
+        return playReveal({ photoUrl: view.url, spine: geo.spine, cumMM: cum, lengthMM: sum.lengthMM, title: animalName(a), sub: sp.measureLabel });
+      };
       const onClick = async (e) => {
         const b = e.target.closest('[data-act],[data-shot]');
         if (!b) return;
@@ -574,15 +579,11 @@ async function resultScreen() {
           view.included = !view.included; s.viewShot = view; route();
         } else if (b.dataset.act === 'retake') { e.preventDefault(); newSession('auto'); go('#camera'); }
         else if (b.dataset.act === 'save') { b.disabled = true; b.textContent = 'Saving…'; await saveSession(); }
-        else if (b.dataset.act === 'reveal') {
-          b.disabled = true;
-          const cam = camera(view.result.width, view.result.height, view.result.focalPx);
-          const { cum } = lengthMM(cam, view.result.plane, geo.spine, geo.radiusPx);
-          await playReveal({ photoUrl: view.url, spine: geo.spine, cumMM: cum, lengthMM: sum.lengthMM, title: animalName(a), sub: sp.measureLabel });
-          b.disabled = false;
-        }
+        else if (b.dataset.act === 'reveal') { b.disabled = true; await reveal(); b.disabled = false; }
       };
       app.addEventListener('click', onClick);
+      // the string reveal plays on its own once per measurement, when every photo is in
+      if (!s.revealed && !processing && !s.adjust) { s.revealed = true; reveal(); }
       // drag the nose / tail markers
       let drag = null;
       const toPhoto = (e) => { const p = svg.createSVGPoint(); p.x = e.clientX; p.y = e.clientY; const q = p.matrixTransform(svg.getScreenCTM().inverse()); return [q.x, q.y]; };
