@@ -10,7 +10,7 @@ import { evaluate, photoChecks, PHOTO_LONG_SIDE } from './guide.js';
 import { openCamera, takePhoto, watchMotion } from './camera.js';
 import { combine, remeasure, adjustSpine, camera, lengthMM, photoPennyErrMM } from './engine.js';
 import { resized } from './photos.js';
-import { playReveal } from './reveal.js';
+import { playUnroll } from './unroll-reveal.js';
 
 const app = document.getElementById('app');
 const state = { animals: [], current: 'hognose', session: null };
@@ -28,10 +28,11 @@ const pool = (() => {
     const job = queue.shift();
     free.busy = true;
     pending.set(job.id, { ...job, worker: free });
-    free.w.postMessage({ id: job.id, blob: job.blob });
+    free.w.postMessage({ id: job.id, ...job.msg });
   };
   workers.forEach((x) => { x.w.onmessage = (e) => { const job = pending.get(e.data.id); pending.delete(e.data.id); x.busy = false; job.resolve(e.data); next(); }; });
-  return { run: (blob) => new Promise((resolve) => { queue.push({ id: ++seq, blob, resolve }); next(); }) };
+  // msg: { blob } to measure a photo; { blob, unroll: { result, adj } } to unroll her
+  return { run: (msg) => new Promise((resolve) => { queue.push({ id: ++seq, msg, resolve }); next(); }) };
 })();
 
 // ---------------------------------------------------------------- session (one measuring run)
@@ -45,7 +46,7 @@ function addShot(blob) {
   const s = state.session;
   const shot = { blob, url: URL.createObjectURL(blob), status: 'processing', result: null, error: '', adj: null, included: true };
   s.shots.push(shot);
-  pool.run(blob).then((r) => {
+  pool.run({ blob }).then((r) => {
     if (r.ok) { shot.status = 'ok'; shot.result = r.result; shot.lengthMM = r.result.lengthMM; }
     else { shot.status = 'fail'; shot.error = r.message; }
     sessionChanged();
@@ -537,7 +538,7 @@ async function resultScreen() {
         <div class="dim" data-sub>${(sum.lengthMM / 10).toFixed(1)} cm · give or take ${fmtPlusMinus(sum.plusMinusMM)} inch</div>
       </div>
       <div class="figure">${photoFigure({ url: view.url, w: view.result.width, h: view.result.height, spine: geo.spine, frame: view.result.spine, coins: view.result.coins, adjustable: s.adjust })}
-        ${s.adjust ? '' : html`<button class="reveal-btn glass" data-act="reveal">${icons.ruler()} Pull the string</button>`}
+        ${s.adjust ? '' : html`<button class="reveal-btn glass" data-act="unroll">${icons.ruler()} <span>Unroll ${them(a)}</span></button>`}
       </div>
       <div class="fig-cap ${s.adjust ? 'ok' : 'dim'}">${s.adjust ? html`${svl ? 'Drag the tail marker to the vent.' : 'Drag a marker onto the nose or the tail tip.'} <button class="link" data-act="adjust">Done</button>` : `Measured along the spine, ${sp.measureLabel}.`}</div>
       ${ok.length > 1 ? html`<div class="shot-strip">${ok.map((x, i) => html`
@@ -574,12 +575,17 @@ async function resultScreen() {
           view.included = !view.included; s.viewShot = view; route();
         } else if (b.dataset.act === 'retake') { e.preventDefault(); newSession('auto'); go('#camera'); }
         else if (b.dataset.act === 'save') { b.disabled = true; b.textContent = 'Saving…'; await saveSession(); }
-        else if (b.dataset.act === 'reveal') {
-          b.disabled = true;
-          const cam = camera(view.result.width, view.result.height, view.result.focalPx);
-          const { cum } = lengthMM(cam, view.result.plane, geo.spine, geo.radiusPx);
-          await playReveal({ photoUrl: view.url, spine: geo.spine, cumMM: cum, lengthMM: sum.lengthMM, title: animalName(a), sub: sp.measureLabel });
-          b.disabled = false;
+        else if (b.dataset.act === 'unroll') {
+          const label = b.querySelector('span');
+          b.disabled = true; label.textContent = 'Unrolling…';
+          // the strip depends on the ends, so keep it only while they're unchanged
+          if (!view.strip || view.stripAdj !== view.adj) {
+            const r = await pool.run({ blob: view.blob, unroll: { result: view.result, adj: view.adj } });
+            if (!r.ok) { toast(r.message, 'warn'); route(); return; }
+            view.strip = r.strip; view.stripAdj = view.adj;
+          }
+          await playUnroll({ photoUrl: view.url, strip: view.strip, title: `${animalName(a)}, unrolled`, sub: sp.measureLabel });
+          b.disabled = false; label.textContent = `Unroll ${them(a)}`;
         }
       };
       app.addEventListener('click', onClick);
