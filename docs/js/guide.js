@@ -1,7 +1,7 @@
 // Turns one live analysis (+ the phone's tilt) into the four checks and the single
 // most useful instruction, in priority order: tray, level, find her, framing,
 // height, pennies. Pure, so it can be tested without a camera.
-import { hull, polygonArea } from './imgproc.js';
+import { pennyOutline } from './engine.js';
 
 export const LEVEL_OK_DEG = 3;          // the pennies correct the rest of the tilt exactly
 // Penny radius in a full-resolution (4080 px) photo. The engine measures penny
@@ -23,8 +23,7 @@ export function evaluate(a, motion, photoLong = PHOTO_LONG_SIDE) {
   const clear = a.coins.filter((c) => c.clear);
   const blocked = a.coins.length - clear.length;
   const rPhoto = clear.length ? median(clear.map((c) => c.r)) * scale : null;
-  const pennyHull = hull(clear.map((c) => [c.x, c.y]));
-  const spread = clear.length >= 3 ? polygonArea(pennyHull) / (a.w * a.h) : 0;
+  const { hull: pennyHull, spread } = pennyOutline(clear, a.w, a.h);
   const bunched = clear.length >= 3 && spread < MIN_SPREAD;
   const tilt = motion && motion.tiltDeg != null ? motion.tiltDeg : null;
   const body = a.body;
@@ -67,6 +66,30 @@ export function evaluate(a, motion, photoLong = PHOTO_LONG_SIDE) {
   else tip = say('Perfect. Hold still.', 'It snaps on its own when she pauses.', { kind: 'good' });
 
   return { checks, nOk, allOk: nOk === 4 && a.trayFound, tip, rPhoto, tilt, spread, bunched, pennyHull };
+}
+
+// The same checks on a finished photo (camera or gallery), from its measure()
+// result, for the "How sure is this?" card. Same limits as the live guide.
+// The test photos were tilted 7-8 degrees; the pennies correct any tilt, but
+// steeper shots haven't been tested.
+export const TILT_TESTED_DEG = 15;
+export function photoChecks(r, who = 'her') {
+  const n = r.coins.length, { spread } = pennyOutline(r.coins, r.width, r.height);
+  const rMed = median(r.coins.map((c) => c.r)), pct = Math.round(spread * 100), tilt = Math.round(r.plane.tiltDeg);
+  return [
+    spread >= MIN_SPREAD
+      ? { ok: true, text: `${n} pennies, spread over ${pct}% of the photo` }
+      : { ok: false, text: `${n} pennies, bunched into ${pct}% of the photo. Spread them toward the corners.` },
+    rMed >= PENNY_R_MIN
+      ? { ok: true, text: 'Pennies big and sharp enough' }
+      : { ok: false, text: 'Pennies are small in this photo. Shoot a little closer, at full resolution.' },
+    r.touchesEdge
+      ? { ok: false, text: `${who === 'her' ? 'Her' : 'The'} body touches the photo’s edge. If ${who === 'her' ? 'she’s' : 'it’s'} cut off, the length is short.` }
+      : { ok: true, text: 'Nose and tail inside the photo' },
+    tilt <= TILT_TESTED_DEG
+      ? { ok: true, text: `Phone tilt of ${tilt}° corrected` }
+      : { ok: false, text: `Steep angle (${tilt}°). Corrected, but hold the phone flatter next time.` },
+  ];
 }
 
 // Phone tilt from gravity. Screen up = camera straight down = level.

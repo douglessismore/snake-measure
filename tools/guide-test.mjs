@@ -1,9 +1,11 @@
 // Live-guide test: run the preview analyser on the four test photos (shrunk to
-// preview size) and check the checks and instructions the guide gives.
+// preview size) and check the checks and instructions the guide gives. Then the
+// same checks on the measured full photos, and the margin of error.
 // Run: python3 tools/dump_raw.py (once), then node tools/guide-test.mjs
 import { readFileSync } from 'node:fs';
 import { analyzeFrame } from '../docs/js/live.js';
-import { evaluate, MIN_SPREAD } from '../docs/js/guide.js';
+import { evaluate, photoChecks, MIN_SPREAD } from '../docs/js/guide.js';
+import { measure, combine, photoPennyErrMM } from '../docs/js/engine.js';
 
 const ref = JSON.parse(readFileSync('testdata/raw/reference.json', 'utf8'));
 const LEVEL = { gx: 0, gy: 0.02, gz: 1, tiltDeg: 1.1 };
@@ -44,4 +46,28 @@ for (const [k, r] of Object.entries(ref)) {
     bunched.bunched && !bunched.allOk && bunched.tip.title === 'Spread the pennies out',
     `spread ${(bunched.spread * 100).toFixed(1)}% < ${MIN_SPREAD * 100}%`);
 }
+
+// full photos: every check passes; the margin tightens with more photos and
+// widens when the pennies are bunched
+const IN = 25.4, photos = [];
+for (const [k, r] of Object.entries(ref)) {
+  const res = measure({ data: readFileSync(`testdata/raw/${k}.rgb`), width: r.w, height: r.h, channels: 3 });
+  const checks = photoChecks(res);
+  check(`photo ${k}: all photo checks pass`, checks.every((c) => c.ok), checks.filter((c) => !c.ok).map((c) => c.text).join('; '));
+  photos.push({ lengthMM: res.lengthMM, pennyErrMM: photoPennyErrMM(res) });
+  // keep the 3 pennies closest together
+  const cs = res.coins;
+  let best = null;
+  for (let i = 0; i < cs.length; i++) for (let j = i + 1; j < cs.length; j++) for (let m = j + 1; m < cs.length; m++) {
+    const t3 = [cs[i], cs[j], cs[m]], area = Math.abs((t3[1].x - t3[0].x) * (t3[2].y - t3[0].y) - (t3[2].x - t3[0].x) * (t3[1].y - t3[0].y));
+    if (!best || area < best.area) best = { t3, area };
+  }
+  const bunched = { ...res, coins: best.t3 };
+  const one = combine([photos.at(-1)]).plusMinusMM, worse = combine([{ lengthMM: res.lengthMM, pennyErrMM: photoPennyErrMM(bunched) }]).plusMinusMM;
+  check(`photo ${k}: 3 bunched pennies → amber pennies check, wider margin`, !photoChecks(bunched)[0].ok && worse > 1.5 * one,
+    `one photo ±${(one / IN).toFixed(2)} in, bunched ±${(worse / IN).toFixed(2)} in`);
+}
+const four = combine(photos), single = combine(photos.slice(0, 1));
+check('4 photos → tighter margin than 1', four.plusMinusMM < single.plusMinusMM,
+  `4 photos ±${(four.plusMinusMM / IN).toFixed(2)} in (pennies ${(four.penniesMM / IN).toFixed(2)}, posture ${(four.postureMM / IN).toFixed(2)}), 1 photo ±${(single.plusMinusMM / IN).toFixed(2)} in`);
 process.exit(fail ? 1 : 0);

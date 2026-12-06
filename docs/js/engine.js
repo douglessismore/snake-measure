@@ -482,13 +482,38 @@ export function remeasure(result, nose, tail) {
   return lengthMM(cam, result.plane, a.spine, a.radiusPx).L;
 }
 
-// ---------------------------------------------------------------- several photos
-// Median of the photos; "give or take" combines the photos' spread with a 1% floor
-// (the single-photo error seen when validating against held-out pennies).
-export function combine(lengthsMM) {
-  const s = [...lengthsMM].sort((a, b) => a - b), n = s.length;
+// ---------------------------------------------------------------- how sure
+// The outline the pennies make, and the share of the photo inside it ("spread").
+export function pennyOutline(coins, w, h) {
+  const hull = ip.hull(coins.map((c) => [c.x, c.y]));
+  return { hull, spread: coins.length >= 3 ? ip.polygonArea(hull) / (w * h) : 0 };
+}
+
+// Typical error from the pennies alone (the tilt solve), for one photo. Fitted to
+// 138 penny subsets of the four test photos, re-solving the tilt with 3 to 5 of
+// each photo's pennies: typical change = 0.020 in x pennies^-0.27 x spread^-0.79.
+// Spread matters far more than count. Gives ~0.04 in for 6 pennies over 25% of
+// the photo, ~0.24 in for 3 pennies bunched into 3%. Below 2% spread there was
+// no data, so the estimate stops growing there (the guide flags it anyway).
+export function pennyErrMM(nPennies, spread) {
+  return 0.508 * nPennies ** -0.27 * Math.max(spread, 0.02) ** -0.79;
+}
+export const photoPennyErrMM = (r) => pennyErrMM(r.coins.length, pennyOutline(r.coins, r.width, r.height).spread);
+
+// Her length also changes as she moves: across the four test photos (one session)
+// it varied with a standard deviation of 3.5 mm (0.14 in).
+const POSTURE_SD_MM = 3.5;
+const Z90 = 1.645, TYPICAL_TO_SD = 1 / 0.674;   // "give or take" covers ~90%
+
+// Several photos: median length. "Give or take" combines the pennies' error (the
+// photos share one setup, so it doesn't average away) with her posture: the
+// photos' own half-range when there are several, the expected spread for one.
+// photos: [{ lengthMM, pennyErrMM }]
+export function combine(photos) {
+  const s = photos.map((p) => p.lengthMM).sort((a, b) => a - b), n = s.length;
   const median = n % 2 ? s[(n - 1) / 2] : (s[n / 2 - 1] + s[n / 2]) / 2;
-  const half = n > 1 ? (s[n - 1] - s[0]) / 2 : 0;
-  const floor = (n > 1 ? 0.01 : 0.015) * median;
-  return { lengthMM: median, plusMinusMM: Math.hypot(half, floor), spreadMM: s[n - 1] - s[0], n };
+  const e = photos.map((p) => p.pennyErrMM).sort((a, b) => a - b);
+  const pennies = Z90 * TYPICAL_TO_SD * e[Math.floor((n - 1) / 2)];
+  const posture = n > 1 ? (s[n - 1] - s[0]) / 2 : Z90 * POSTURE_SD_MM;
+  return { lengthMM: median, plusMinusMM: Math.hypot(pennies, posture), penniesMM: pennies, postureMM: posture, spreadMM: s[n - 1] - s[0], n };
 }

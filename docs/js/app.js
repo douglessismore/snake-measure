@@ -6,9 +6,9 @@ import * as store from './store.js';
 import * as sync from './sync.js';
 import { SPECIES } from './species.js';
 import { analyzeFrame, footprintChange } from './live.js';
-import { evaluate, PHOTO_LONG_SIDE } from './guide.js';
+import { evaluate, photoChecks, PHOTO_LONG_SIDE } from './guide.js';
 import { openCamera, takePhoto, watchMotion } from './camera.js';
-import { combine, remeasure, adjustSpine, camera, lengthMM } from './engine.js';
+import { combine, remeasure, adjustSpine, camera, lengthMM, photoPennyErrMM } from './engine.js';
 import { resized } from './photos.js';
 import { playReveal } from './reveal.js';
 
@@ -61,7 +61,7 @@ function sessionChanged() { sessionListener?.(); }
 function sessionSummary(s = state.session) {
   const used = usedShots(s);
   if (!used.length) return null;
-  const c = combine(used.map((x) => x.lengthMM));
+  const c = combine(used.map((x) => ({ lengthMM: x.lengthMM, pennyErrMM: photoPennyErrMM(x.result) })));
   const tilts = used.map((x) => x.result.plane.tiltDeg).sort((a, b) => a - b);
   // the photo shown is the one closest to the combined value
   const best = used.reduce((b, x) => (Math.abs(x.lengthMM - c.lengthMM) < Math.abs(b.lengthMM - c.lengthMM) ? x : b));
@@ -545,10 +545,10 @@ async function resultScreen() {
           <span>${x.included ? html`${fmtIn(x.lengthMM)}″` : 'left out'}</span></button>`)}</div>` : ''}
       <section class="card sure">
         <div class="dim s">How sure is this?</div>
-        ${sum.n === 1 ? html`<div class="sure-row">${icons.check()} Measured from 1 photo</div>`
+        ${sum.n === 1 ? html`<div class="sure-row warn">${icons.alert()} Measured from 1 photo. 3 or 4 photos as ${isHer(a) ? 'she shifts' : `${a.name || 'it'} moves`} narrow the margin.</div>`
           : sum.spreadMM <= 0.5 * IN_MM ? html`<div class="sure-row">${icons.check()} ${sum.n} photos agreed within ${fmtPlusMinus(Math.max(sum.spreadMM, 0.1))} inch</div>`
           : html`<div class="sure-row warn">${icons.alert()} ${sum.n} photos varied by ${fmtPlusMinus(sum.spreadMM)} inch. Check each one’s ends.</div>`}
-        <div class="sure-row">${icons.check()} Phone tilt of ${sum.tiltDeg.toFixed(0)}° corrected using ${sum.nPennies} pennies</div>
+        ${photoChecks(view.result, isHer(a) ? 'her' : 'it').map((c) => html`<div class="sure-row ${c.ok ? '' : 'warn'}">${c.ok ? icons.check() : icons.alert()} ${c.text}</div>`)}
         <div class="sure-row">${icons.check()} <span class="grow">${s.adjust ? 'Adjusting this photo' : view.adj ? 'Ends adjusted by you' : 'Nose and tail tip found'}</span>
           <button class="link" data-act="adjust">${s.adjust ? 'Done' : 'Adjust'}</button></div>
         ${ok.length > 1 ? html`<div class="sure-row dim">${icons.images()} <span class="grow">Showing photo ${ok.indexOf(view) + 1} of ${ok.length}</span>
