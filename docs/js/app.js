@@ -507,11 +507,12 @@ async function resultScreen() {
   const fails = s.shots.filter((x) => x.status === 'fail');
   const sum = sessionSummary(s);
   const title = sp.measure === 'svl' ? 'Snout to vent' : isHer(a) ? 'Her length' : 'Length';
+  const back = s.method === 'upload' ? '#setup' : '#camera';   // back to where the photos came from
   if (!sum) {
     return {
       html: html`
       <main class="screen result">
-        <header class="bar"><a class="round" href="#camera" aria-label="Back">${icons.back()}</a>${steps(3, title)}</header>
+        <header class="bar"><a class="round" href="${back}" aria-label="Back">${icons.back()}</a>${steps(3, title)}</header>
         ${processing ? html`<div class="measuring"><div class="spinner"></div><h1>Measuring…</h1>
           <p class="dim">Finding the pennies, correcting the tilt, tracing ${them(a)} spine. A few seconds per photo.</p></div>`
         : html`<div class="measuring"><h1>Couldn’t measure these photos</h1>
@@ -528,7 +529,9 @@ async function resultScreen() {
   return {
     html: html`
     <main class="screen result">
-      <header class="bar"><a class="round" href="#camera" aria-label="Back">${icons.back()}</a>${steps(3, title)}</header>
+      <header class="bar">${s.adjust
+        ? html`<a class="round" href="#result" data-act="adjust" aria-label="Done adjusting">${icons.back()}</a>`
+        : html`<a class="round" href="${back}" aria-label="Back">${icons.back()}</a>`}${steps(3, title)}</header>
       <div class="big-num">
         <h1><span class="num" data-len>${fmtIn(sum.lengthMM)}</span><span class="unit">inches</span></h1>
         <div class="dim" data-sub>${(sum.lengthMM / 10).toFixed(1)} cm · give or take ${fmtPlusMinus(sum.plusMinusMM)} inch</div>
@@ -536,7 +539,7 @@ async function resultScreen() {
       <div class="figure">${photoFigure({ url: view.url, w: view.result.width, h: view.result.height, spine: geo.spine, frame: view.result.spine, coins: view.result.coins, adjustable: s.adjust })}
         ${s.adjust ? '' : html`<button class="reveal-btn glass" data-act="reveal">${icons.ruler()} Pull the string</button>`}
       </div>
-      <div class="fig-cap ${s.adjust ? 'ok' : 'dim'}">${s.adjust ? (svl ? 'Drag the tail marker to the vent.' : 'Drag a marker onto the nose or the tail tip.') : `Measured along the spine, ${sp.measureLabel}.`}</div>
+      <div class="fig-cap ${s.adjust ? 'ok' : 'dim'}">${s.adjust ? html`${svl ? 'Drag the tail marker to the vent.' : 'Drag a marker onto the nose or the tail tip.'} <button class="link" data-act="adjust">Done</button>` : `Measured along the spine, ${sp.measureLabel}.`}</div>
       ${ok.length > 1 ? html`<div class="shot-strip">${ok.map((x, i) => html`
         <button class="shot ${x === view ? 'on' : ''} ${x.included ? '' : 'out'}" data-shot="${i}" style="background-image:url('${x.url}')">
           <span>${x.included ? html`${fmtIn(x.lengthMM)}″` : 'left out'}</span></button>`)}</div>` : ''}
@@ -565,7 +568,7 @@ async function resultScreen() {
         const b = e.target.closest('[data-act],[data-shot]');
         if (!b) return;
         if (b.dataset.shot != null) { s.viewShot = ok[+b.dataset.shot]; s.adjust = false; route(); }
-        else if (b.dataset.act === 'adjust') { s.adjust = !s.adjust; s.viewShot = view; route(); }
+        else if (b.dataset.act === 'adjust') { e.preventDefault(); s.adjust = !s.adjust; s.viewShot = view; route(); }
         else if (b.dataset.act === 'toggle') {
           if (view.included && usedShots(s).length === 1) { toast('Keep at least one photo.'); return; }
           view.included = !view.included; s.viewShot = view; route();
