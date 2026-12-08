@@ -33,7 +33,8 @@ export function classify(r, g, b) {
   const pale = v > 130 && ng < 0.42;                                  // her cream scales
   const orange = h < 25 && s > 60 && v > 90;                          // head pattern, stripe
   const tray = ng > 0.44 && v > 40;                                   // the green mat
-  return (copper ? 1 : 0) | (pale || orange ? 2 : 0) | (tray ? 4 : 0);
+  const offTray = ng < 0.42;                                          // anything that isn't green: her, or a penny however shiny
+  return (copper ? 1 : 0) | (pale || orange ? 2 : 0) | (tray ? 4 : 0) | (offTray ? 8 : 0);
 }
 
 // Convex hull (monotone chain) of [x, y] points, and its area.

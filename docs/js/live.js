@@ -5,36 +5,44 @@ import * as ip from './imgproc.js';
 
 const RECT3 = ip.rectRows(3);
 
-export function analyzeFrame(img) {
-  const { data, width: w, height: h } = img;
-  const N = w * h;
-  const copper = new Uint8Array(N), snake = new Uint8Array(N), tray = new Uint8Array(N);
-  let nTray = 0;
-  for (let i = 0, o = 0; i < N; i++, o += 4) {
-    const c = ip.classify(data[o], data[o + 1], data[o + 2]);
-    copper[i] = c & 1; snake[i] = (c >> 1) & 1; tray[i] = c >> 2; nTray += tray[i];
-  }
-  const trayFound = nTray > 0.25 * N;
-  const hull = ip.hullMask(ip.open(tray, w, h, RECT3), w, h);
-
-  // pennies: round copper blobs whose surroundings are clear tray
-  const cm = ip.open(copper, w, h, RECT3);
-  const L = ip.label8(cm, w, h);
-  const box = new Map();
-  for (let i = 0; i < N; i++) {
+// Connected blobs of a mask: bounding box, pixel sum and count.
+function blobs(mask, w, h) {
+  const L = ip.label8(ip.open(mask, w, h, RECT3), w, h), box = new Map();
+  for (let i = 0; i < w * h; i++) {
     const k = L.lab[i]; if (!k) continue;
     const x = i % w, y = (i - x) / w;
     const b = box.get(k);
     if (!b) box.set(k, { x0: x, x1: x, y0: y, y1: y, sx: x, sy: y, n: 1 });
     else { if (x < b.x0) b.x0 = x; if (x > b.x1) b.x1 = x; if (y < b.y0) b.y0 = y; if (y > b.y1) b.y1 = y; b.sx += x; b.sy += y; b.n++; }
   }
+  return [...box.values()];
+}
+
+export function analyzeFrame(img) {
+  const { data, width: w, height: h } = img;
+  const N = w * h;
+  const copper = new Uint8Array(N), snake = new Uint8Array(N), tray = new Uint8Array(N), off = new Uint8Array(N);
+  let nTray = 0;
+  for (let i = 0, o = 0; i < N; i++, o += 4) {
+    const c = ip.classify(data[o], data[o + 1], data[o + 2]);
+    copper[i] = c & 1; snake[i] = (c >> 1) & 1; tray[i] = (c >> 2) & 1; off[i] = c >> 3; nTray += tray[i];
+  }
+  const trayFound = nTray > 0.25 * N;
+  const hull = ip.hullMask(ip.open(tray, w, h, RECT3), w, h);
+  for (let i = 0; i < N; i++) off[i] &= hull[i];
+
+  // Pennies: round blobs that aren't tray-green. Colour is no test: a shiny penny
+  // reflects the light and looks gold or white on video. Copper blobs are added for
+  // pennies touching her, which are part of her blob but still worth a warning.
+  const maxR = 0.07 * Math.max(w, h);
   const coins = [];
-  for (const b of box.values()) {
+  for (const b of [...blobs(off, w, h), ...blobs(copper, w, h)]) {
     if (b.n < 12) continue;
     const bw = b.x1 - b.x0 + 1, bh = b.y1 - b.y0 + 1;
     const fill = b.n / ((Math.PI / 4) * bw * bh), aspect = bw / bh;
     if (fill < 0.75 || fill > 1.25 || aspect < 0.75 || aspect > 1.33) continue;
     const r = Math.sqrt(b.n / Math.PI), x = b.sx / b.n, y = b.sy / b.n;
+    if (r > maxR || coins.some((c) => Math.hypot(c.x - x, c.y - y) < c.r)) continue;
     const inFrame = b.x0 > 1 && b.y0 > 1 && b.x1 < w - 2 && b.y1 < h - 2;
     let clear = 0, total = 0;
     for (let a = 0; a < 32; a++) {

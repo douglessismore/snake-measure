@@ -14,8 +14,8 @@ let fail = 0;
 const check = (name, ok, detail = '') => { if (!ok) fail++; console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? `  (${detail})` : ''}`); };
 
 // box-filter a raw RGB photo down to preview size (RGBA, like a canvas frame)
-function preview(k, r, s = 8.5) {
-  const src = readFileSync(`testdata/raw/${k}.rgb`), W = r.w, H = r.h;
+function preview(k, r, s = 8.5, src = readFileSync(`testdata/raw/${k}.rgb`)) {
+  const W = r.w, H = r.h;
   const w = Math.round(W / s), h = Math.round(H / s), data = new Uint8ClampedArray(w * h * 4);
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
     let R = 0, G = 0, B = 0, n = 0;
@@ -70,4 +70,22 @@ for (const [k, r] of Object.entries(ref)) {
 const four = combine(photos), single = combine(photos.slice(0, 1));
 check('4 photos → tighter margin than 1', four.plusMinusMM < single.plusMinusMM,
   `4 photos ±${(four.plusMinusMM / IN).toFixed(2)} in (pennies ${(four.penniesMM / IN).toFixed(2)}, posture ${(four.postureMM / IN).toFixed(2)}), 1 photo ±${(single.plusMinusMM / IN).toFixed(2)} in`);
+
+// shiny pennies: the light bouncing off them turns copper into pale gold. Repaint
+// every penny that way; the guide and the measurer must still find them.
+for (const [k, r] of Object.entries(ref)) {
+  const src = readFileSync(`testdata/raw/${k}.rgb`), plain = measure({ data: src, width: r.w, height: r.h, channels: 3 });
+
+  for (const c of plain.coins) for (let y = Math.floor(c.y - c.r); y <= c.y + c.r; y++) for (let x = Math.floor(c.x - c.r); x <= c.x + c.r; x++) {
+    if ((x - c.x) ** 2 + (y - c.y) ** 2 > c.r * c.r) continue;
+    const o = (y * r.w + x) * 3;
+    [235, 222, 185].forEach((v, i) => { src[o + i] = 0.15 * src[o + i] + 0.85 * v; });
+  }
+  const after = analyzeFrame(preview(k, r, 8.5, src)).coins.filter((c) => c.clear).length;
+  check(`photo ${k}: shiny pennies → live guide still finds them`, after >= plain.coins.length, `${after} found, ${plain.coins.length} repainted`);
+  let shiny = null, why = '';
+  try { shiny = measure({ data: src, width: r.w, height: r.h, channels: 3 }); } catch (e) { why = e.message; }
+  check(`photo ${k}: shiny pennies → same length`, shiny && Math.abs(shiny.lengthMM - plain.lengthMM) < 0.25 * IN,
+    shiny ? `${(shiny.lengthMM / IN).toFixed(2)} vs ${(plain.lengthMM / IN).toFixed(2)} in, ${shiny.coins.length} pennies` : why);
+}
 process.exit(fail ? 1 : 0);

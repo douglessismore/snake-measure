@@ -17,15 +17,15 @@ const RECT7 = ip.rectRows(7), RECT11 = ip.rectRows(11), ELL7 = ip.ellipseRows(7)
 // ---------------------------------------------------------------- pixel classes
 function classifyImage(img) {
   const { data, width: w, height: h } = img, ch = img.channels || 4;
-  const copper = new Uint8Array(w * h), snake = new Uint8Array(w * h), tray = new Uint8Array(w * h);
+  const copper = new Uint8Array(w * h), snake = new Uint8Array(w * h), tray = new Uint8Array(w * h), off = new Uint8Array(w * h);
   for (let i = 0, o = 0; i < w * h; i++, o += ch) {
     const c = ip.classify(data[o], data[o + 1], data[o + 2]);
-    copper[i] = c & 1; snake[i] = (c >> 1) & 1; tray[i] = c >> 2;
+    copper[i] = c & 1; snake[i] = (c >> 1) & 1; tray[i] = (c >> 2) & 1; off[i] = c >> 3;
   }
   // only what lies on the tray counts as snake
   const hull = ip.hullMask(ip.open(tray, w, h, RECT7), w, h);
-  for (let i = 0; i < w * h; i++) snake[i] &= hull[i];
-  return { copper, snake };
+  for (let i = 0; i < w * h; i++) { snake[i] &= hull[i]; off[i] &= hull[i]; }
+  return { copper, snake, off };
 }
 
 // ---------------------------------------------------------------- pennies
@@ -91,10 +91,23 @@ function subpixelEdges(img, coin, nRays = 360) {
   return pts;
 }
 
+const isRound = (c) => c.circ >= 0.75 && c.area_ratio >= 0.8;   // not an overlapping pair or a half-hidden coin
+// A shiny penny reflects the light and isn't copper-coloured in the photo, so also
+// look for round things that simply aren't tray-green.
+function shinyCandidates(off, w, h, copperOnes) {
+  return coinCandidates(off, w, h).filter((c) => isRound(c)
+    && !copperOnes.some((k) => isRound(k) && Math.hypot(k.x - c.x, k.y - c.y) < c.r));
+}
+// Pennies are all one size: drop anything far from the typical one.
+function pennySized(coins) {
+  const rs = coins.map((c) => c.r).sort((a, b) => a - b), typ = rs[rs.length >> 1];
+  return coins.filter((c) => c.r > 0.75 * typ && c.r < 1.33 * typ);
+}
+
 export function findPennies(img, candidates) {
   const coins = [];
   for (const c of candidates) {
-    if (c.circ < 0.75 || c.area_ratio < 0.8) continue;   // overlapping pair, half-hidden coin
+    if (!isRound(c)) continue;
     const edge = subpixelEdges(img, c);
     if (edge.length < 200) continue;                      // most of the rim must border clear tray
     coins.push({ ...c, edge });
@@ -455,9 +468,15 @@ export function measure(img, opts = {}) {
   const f = opts.focalPx || focalPx(w, h);
   const cam = camera(w, h, f);
   const t0 = Date.now();
-  const { copper, snake } = classifyImage(img);
+  const { copper, snake, off } = classifyImage(img);
   const candidates = coinCandidates(copper, w, h);
-  const coins = findPennies(img, candidates);
+  let coins = findPennies(img, candidates);
+  // too few, or bunched in one spot: bring in the shiny ones
+  if (coins.length < 4 || pennyOutline(coins, w, h).spread < 0.10) {
+    const shiny = findPennies(img, shinyCandidates(off, w, h, candidates));
+    coins = pennySized([...coins, ...shiny]);
+    candidates.push(...shiny.filter((c) => coins.includes(c)));   // so they aren't taken for part of her
+  }
   if (coins.length < 3)
     throw new MeasureError('pennies', `Found ${coins.length} clear ${coins.length === 1 ? 'penny' : 'pennies'}. Need at least 3, flat and not touching her.`);
   const plane = solvePlane(cam, coins);
