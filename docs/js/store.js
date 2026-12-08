@@ -77,3 +77,13 @@ export function saveSettings(patch) {
   localStorage.setItem(SETTINGS_KEY, JSON.stringify(s));
   return s;
 }
+
+// ---------------------------------------------------------------- game scores
+// Each animal's best round, in pennies eaten. Kept on this phone.
+export const bestScore = (animalId) => settings().bestScores?.[animalId] || 0;
+// Returns true if this round beat the best so far.
+export function recordScore(animalId, pennies) {
+  if (pennies <= bestScore(animalId)) return false;
+  saveSettings({ bestScores: { ...settings().bestScores, [animalId]: pennies } });
+  return true;
+}

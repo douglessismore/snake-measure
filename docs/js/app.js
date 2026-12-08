@@ -646,14 +646,14 @@ async function playScreen() {
         <div class="play-hint glass" data-hint>Drag anywhere to steer.<br>Each penny adds ¾ inch.</div>
         <div class="play-over" data-over hidden>
           <div class="serif play-over-title">Bonk.</div><div>${isHer(a) ? 'She’s' : 'Your snake is'} fine.</div>
-          <div class="dim" data-final></div>
+          <div class="dim" data-final></div><div data-best></div>
           <button class="btn primary" data-again>Play again</button>
         </div>
       </div>
     </main>`,
     mount() {
       const q = (sel) => app.querySelector(sel);
-      const pennies = (g) => `${g.eaten} ${g.eaten === 1 ? 'penny' : 'pennies'}`;
+      const pennies = (n) => `${n} ${n === 1 ? 'penny' : 'pennies'}`;
       let game = null, alive = true;
       mountGame(q('.play-canvas'), {
         shots: usedShots(s).map((x) => {
@@ -662,8 +662,13 @@ async function playScreen() {
         }),
         startIn: +fmtIn(sum.lengthMM),
         onStart: () => { q('[data-hint]').hidden = true; },
-        onChange: (g) => { if (!alive) return; q('[data-in]').textContent = g.inches().toFixed(1); q('[data-n]').textContent = pennies(g); },
-        onOver: (g) => { q('[data-final]').textContent = `${g.inches().toFixed(1)} inches, ${pennies(g)} eaten`; q('[data-over]').hidden = false; },
+        onChange: (g) => { if (!alive) return; q('[data-in]').textContent = g.inches().toFixed(1); const best = store.bestScore(s.animalId); q('[data-n]').textContent = pennies(g.eaten) + (best ? ` · best ${best}` : ''); },
+        onOver: (g) => {
+          const isBest = store.recordScore(s.animalId, g.eaten);
+          q('[data-final]').textContent = `${g.inches().toFixed(1)} inches, ${pennies(g.eaten)} eaten`;
+          q('[data-best]').textContent = isBest ? 'New best score!' : `Best: ${pennies(store.bestScore(s.animalId))}`;
+          q('[data-over]').hidden = false;
+        },
       }).then((g) => { if (alive) game = g; else g.destroy(); }, (err) => { if (alive) toast(`Couldn’t start the game: ${err.message}`, 'warn'); });
       q('[data-again]').addEventListener('click', () => { q('[data-over]').hidden = true; q('[data-hint]').hidden = false; game?.restart(); });
       return () => { alive = false; game?.destroy(); };
