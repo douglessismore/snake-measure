@@ -5,7 +5,7 @@ import { createGame } from './game.js';
 
 const COLS = 1200, ROWS = 64;                    // skin texture: nose to tail × across
 const HEAD = 5;                                  // her head and neck, in body half-widths: kept in true proportion
-const DEAD_S = 1.1;                              // seconds to roll over when the round ends
+const END_S = 0.6;                               // seconds between her bump and the score
 const smooth = (a, k) => a.map((_, i) => { let s = 0, n = 0; for (let j = Math.max(0, i - k); j <= Math.min(a.length - 1, i + k); j++) { s += a[j]; n++; } return s / n; });
 const canvasOf = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
 
@@ -56,16 +56,6 @@ function skinStrip(photo, spine, radiusPx, outline) {
   g.putImageData(out, 0, 0);
   return { strip, headCols: Math.min(0.4, (HEAD * rMax) / L) * COLS };
 }
-// The same strip belly up: pale, with the wide belly scales.
-function bellyStrip(strip) {
-  const c = canvasOf(COLS, ROWS), g = c.getContext('2d');
-  g.drawImage(strip, 0, 0);
-  g.globalCompositeOperation = 'source-atop';
-  g.fillStyle = 'rgba(246,232,214,0.88)'; g.fillRect(0, 0, COLS, ROWS);
-  g.fillStyle = 'rgba(120,92,78,0.45)';
-  for (let x = 40; x < COLS; x += 15) g.fillRect(x, 0, 3, ROWS);
-  return c;
-}
 function pennySprites(photo, coins) {
   return coins.map(({ x, y, r }) => {
     const c = canvasOf(96, 96), g = c.getContext('2d');
@@ -85,12 +75,12 @@ function trayColour(photo, coins) {
 }
 
 // canvas: sized by CSS. onChange(game): after each penny and at the start.
-// onOver(game): once she has finished rolling over. Returns { restart, destroy }.
+// onOver(game): a moment after the round ends. Returns { restart, destroy }.
 export async function mountGame(canvas, { photoUrl, spine, radiusPx, outline, coins, startIn, onStart, onChange, onOver }) {
   const photo = new Image();
   photo.src = photoUrl;
   await photo.decode();
-  const { strip: skin, headCols } = skinStrip(photo, spine, radiusPx, outline), belly = bellyStrip(skin), sprites = pennySprites(photo, coins), tray = trayColour(photo, coins);
+  const { strip: skin, headCols } = skinStrip(photo, spine, radiusPx, outline), sprites = pennySprites(photo, coins), tray = trayColour(photo, coins);
   const dpr = Math.min(3, window.devicePixelRatio || 1), W = canvas.clientWidth, H = canvas.clientHeight;
   canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr);
   const ctx = canvas.getContext('2d');
@@ -98,12 +88,12 @@ export async function mountGame(canvas, { photoUrl, spine, radiusPx, outline, co
   const floor = ctx.createRadialGradient(W * 0.45, H * 0.35, 20, W / 2, H / 2, Math.max(W, H) * 0.75);
   floor.addColorStop(0, shade(0.95)); floor.addColorStop(1, shade(0.6));
 
-  let game, running, gulps, deadAt, told, clock = 0;
+  let game, running, gulps, endedAt, told, clock = 0;
   const reset = () => {
     game = createGame({ w: W, h: H, startIn });
-    running = false; gulps = []; deadAt = null; told = false;
+    running = false; gulps = []; endedAt = null; told = false;
     game.onEat = () => { gulps.push(0); try { navigator.vibrate?.(18); } catch { /* not supported */ } onChange?.(game); };
-    game.onOver = () => { deadAt = clock; try { navigator.vibrate?.([40, 60, 120]); } catch { /* not supported */ } };
+    game.onOver = () => { endedAt = clock; try { navigator.vibrate?.([40, 60, 120]); } catch { /* not supported */ } };
     onChange?.(game);
   };
 
@@ -120,22 +110,15 @@ export async function mountGame(canvas, { photoUrl, spine, radiusPx, outline, co
       const d = Math.hypot(b[0] - f[0], b[1] - f[1]) || 1, ux = (b[0] - f[0]) / d, uy = (b[1] - f[1]) / d;   // toward her tail
       let fat = 1;
       for (const q of gulps) fat += 0.45 * Math.exp(-(((i * game.step - q) / 11) ** 2));   // a penny going down
-      let tex = skin;
-      if (deadAt != null) {                       // rolling over, head first
-        const u = Math.min(1, Math.max(0, (clock - deadAt) / DEAD_S * 2 - i / n));
-        fat *= Math.max(0.12, Math.abs(Math.cos(Math.PI * u)));
-        if (u > 0.5) tex = belly;
-      }
       ctx.setTransform(ux * dpr, uy * dpr, -uy * dpr, ux * dpr, p[0] * dpr, p[1] * dpr);
       const hh = bodyW * 0.62 * fat, c0 = Math.min(COLS - 2, col(i));
-      ctx.drawImage(tex, c0, 0, Math.max(1, Math.min((col(i + 1) - c0) * 1.6, COLS - c0)), ROWS, -game.step / 2, -hh, game.step * 1.9, 2 * hh);
+      ctx.drawImage(skin, c0, 0, Math.max(1, Math.min((col(i + 1) - c0) * 1.6, COLS - c0)), ROWS, -game.step / 2, -hh, game.step * 1.9, 2 * hh);
     }
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   };
   const drawTongue = () => {
-    const dead = deadAt != null && clock - deadAt > 0.5;
-    if (!dead && clock % 2.2 > 0.35) return;
-    const t = game.trail, [x, y] = game.head(), q = t[t.length - 4], a = Math.atan2(y - q[1], x - q[0]) + (dead ? 0.7 : 0.12 * Math.sin(clock * 50)), len = 11;
+    if (clock % 2.2 > 0.35) return;
+    const t = game.trail, [x, y] = game.head(), q = t[t.length - 4], a = Math.atan2(y - q[1], x - q[0]) + 0.12 * Math.sin(clock * 50), len = 11;
     const ex = x + Math.cos(a) * len, ey = y + Math.sin(a) * len;
     ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(ex, ey);
     for (const s of [-0.5, 0.5]) { ctx.moveTo(ex, ey); ctx.lineTo(ex + Math.cos(a + s) * 5, ey + Math.sin(a + s) * 5); }
@@ -162,7 +145,7 @@ export async function mountGame(canvas, { photoUrl, spine, radiusPx, outline, co
     if (running) game.tick(dt);
     gulps = gulps.map((q) => q + 230 * dt).filter((q) => q < game.lengthPx);
     draw();
-    if (deadAt != null && !told && clock - deadAt > DEAD_S) { told = true; onOver?.(game); }
+    if (endedAt != null && !told && clock - endedAt > END_S) { told = true; onOver?.(game); }
   };
   const steer = (a) => { if (game.over) return; if (!running) { running = true; onStart?.(); } game.steer(a); };
 

@@ -636,10 +636,6 @@ async function playScreen() {
   const s = state.session, sum = s && sessionSummary(s);
   if (!sum) { go('#home'); return null; }
   const a = state.animals.find((x) => x.id === s.animalId), geo = shotGeometry(sum.best);
-  const she = isHer(a) ? 'She' : 'Your snake';
-  const over = a.species === 'hognose'
-    ? { title: `${she}’s not dead.`, sub: `${isHer(a) ? 'She’s' : 'It’s'} playing dead. Hognoses really do this.` }
-    : { title: 'Bonk.', sub: `${she} will be fine.` };
   return {
     html: html`
     <main class="screen play">
@@ -649,7 +645,7 @@ async function playScreen() {
         <canvas class="play-canvas" role="img" aria-label="Game: steer the snake to the pennies"></canvas>
         <div class="play-hint glass" data-hint>Drag anywhere to steer.<br>Each penny adds ¾ inch.</div>
         <div class="play-over" data-over hidden>
-          <div class="serif play-over-title">${over.title}</div><div>${over.sub}</div>
+          <div class="serif play-over-title">Bonk.</div><div>${isHer(a) ? 'She’s' : 'Your snake is'} fine.</div>
           <div class="dim" data-final></div>
           <button class="btn primary" data-again>Play again</button>
         </div>
