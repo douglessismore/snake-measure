@@ -11,6 +11,7 @@ import { openCamera, takePhoto, watchMotion } from './camera.js';
 import { combine, remeasure, adjustSpine, camera, lengthMM, photoPennyErrMM } from './engine.js';
 import { resized } from './photos.js';
 import { mountReveal } from './reveal.js';
+import { mountGame } from './play.js';
 
 const app = document.getElementById('app');
 const state = { animals: [], current: 'hognose', session: null };
@@ -544,6 +545,7 @@ async function resultScreen() {
       ${ok.length > 1 ? html`<div class="shot-strip">${ok.map((x, i) => html`
         <button class="shot ${x === view ? 'on' : ''} ${x.included ? '' : 'out'}" data-shot="${i}" style="background-image:url('${x.url}')">
           <span>${x.included ? html`${fmtIn(x.lengthMM)}″` : 'left out'}</span></button>`)}</div>` : ''}
+      ${!svl && !s.adjust && !processing ? html`<a class="btn play-btn" href="#play">${icons.penny()} ${feedTitle(a)}</a>` : ''}
       <section class="card sure">
         <div class="dim s">How sure is this?</div>
         ${sum.n === 1 ? html`<div class="sure-row warn">${icons.alert()} Measured from 1 photo. 3 or 4 photos as ${isHer(a) ? 'she shifts' : `${a.name || 'it'} moves`} narrow the margin.</div>`
@@ -622,6 +624,49 @@ async function resultScreen() {
       svg.addEventListener('pointerup', onUp);
       svg.addEventListener('pointercancel', onUp);
       return cleanup;
+    },
+  };
+}
+
+// ================================================================= PLAY
+// The snake game, opened from the result: the snake just measured eats the pennies
+// that measured it. Back returns to the result, which is untouched.
+const feedTitle = (a) => `Feed ${isHer(a) ? 'her' : a.name || 'your snake'} pennies`;
+async function playScreen() {
+  const s = state.session, sum = s && sessionSummary(s);
+  if (!sum) { go('#home'); return null; }
+  const a = state.animals.find((x) => x.id === s.animalId), geo = shotGeometry(sum.best);
+  const she = isHer(a) ? 'She' : 'Your snake';
+  const over = a.species === 'hognose'
+    ? { title: `${she}’s not dead.`, sub: `${isHer(a) ? 'She’s' : 'It’s'} playing dead. Hognoses really do this.` }
+    : { title: 'Bonk.', sub: `${she} will be fine.` };
+  return {
+    html: html`
+    <main class="screen play">
+      ${topBar('#result', feedTitle(a))}
+      <div class="play-score"><span><span class="num" data-in></span> <span class="dim">inches</span></span><span class="dim" data-n></span></div>
+      <div class="play-box">
+        <canvas class="play-canvas" role="img" aria-label="Game: steer the snake to the pennies"></canvas>
+        <div class="play-hint glass" data-hint>Drag anywhere to steer.<br>Each penny adds ¾ inch.</div>
+        <div class="play-over" data-over hidden>
+          <div class="serif play-over-title">${over.title}</div><div>${over.sub}</div>
+          <div class="dim" data-final></div>
+          <button class="btn primary" data-again>Play again</button>
+        </div>
+      </div>
+    </main>`,
+    mount() {
+      const q = (sel) => app.querySelector(sel);
+      const pennies = (g) => `${g.eaten} ${g.eaten === 1 ? 'penny' : 'pennies'}`;
+      let game = null, alive = true;
+      mountGame(q('.play-canvas'), {
+        photoUrl: sum.best.url, spine: geo.spine, radiusPx: geo.radiusPx, outline: sum.best.result.outline, coins: sum.best.result.coins, startIn: +fmtIn(sum.lengthMM),
+        onStart: () => { q('[data-hint]').hidden = true; },
+        onChange: (g) => { if (!alive) return; q('[data-in]').textContent = g.inches().toFixed(1); q('[data-n]').textContent = pennies(g); },
+        onOver: (g) => { q('[data-final]').textContent = `${g.inches().toFixed(1)} inches, ${pennies(g)} eaten`; q('[data-over]').hidden = false; },
+      }).then((g) => { if (alive) game = g; else g.destroy(); });
+      q('[data-again]').addEventListener('click', () => { q('[data-over]').hidden = true; q('[data-hint]').hidden = false; game?.restart(); });
+      return () => { alive = false; game?.destroy(); };
     },
   };
 }
@@ -906,7 +951,7 @@ async function settingsScreen() {
   };
 }
 
-const SCREENS = { home: homeScreen, setup: setupScreen, camera: cameraScreen, result: resultScreen, journal: journalScreen, entry: entryScreen, species: speciesScreen, settings: settingsScreen };
+const SCREENS = { home: homeScreen, setup: setupScreen, camera: cameraScreen, result: resultScreen, play: playScreen, journal: journalScreen, entry: entryScreen, species: speciesScreen, settings: settingsScreen };
 
 // ---------------------------------------------------------------- start
 (async () => {

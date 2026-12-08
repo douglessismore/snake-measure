@@ -242,5 +242,19 @@ p { margin: 0; }
 .reveal-canvas { display: block; width: 100%; height: clamp(280px, 44dvh, 440px); }
 .reveal-btn { display: inline-flex; align-items: center; gap: 4px; vertical-align: middle; margin-left: 6px; }
 
+/* ---------- feed her pennies (the game) */
+.play-btn { color: #F0B98A; border: 1px solid #5C3D1C; text-align: center; }
+.play-btn:hover { color: #F7D2AA; }
+.screen.play { height: 100dvh; min-height: 0; gap: 10px; user-select: none; -webkit-user-select: none; }
+.play-score { display: flex; justify-content: space-between; align-items: baseline; font-size: 16px; }
+.play-score .num { font-size: 44px; line-height: 1; }
+.play-box { position: relative; flex: 1; min-height: 0; border-radius: var(--r-card); overflow: hidden; }
+.play-canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+.play-box [hidden] { display: none; }
+.play-hint { position: absolute; left: 50%; bottom: 24px; transform: translateX(-50%); padding: 12px 18px; border-radius: 16px; text-align: center; font-size: 15px; line-height: 1.45; white-space: nowrap; pointer-events: none; }
+.play-over { position: absolute; inset: auto 14px 14px; padding: 18px; border-radius: var(--r-card); background: rgba(14, 21, 17, 0.9); display: flex; flex-direction: column; gap: 6px; text-align: center; }
+.play-over-title { font-size: 34px; line-height: 1.1; }
+.play-over .btn { margin-top: 10px; }
+
 /* ---------- test copy marker (snake-measure-beta) */
 body.beta::after { content: 'TEST VERSION'; position: fixed; top: 0; left: 50%; transform: translateX(-50%); z-index: 100; padding: 2px 10px; border-radius: 0 0 8px 8px; background: var(--amber); color: #0E1511; font: 700 10px/1.4 'Inter Tight', sans-serif; letter-spacing: 0.08em; pointer-events: none; }
