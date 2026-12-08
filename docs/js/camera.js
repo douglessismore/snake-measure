@@ -20,17 +20,20 @@ export async function openCamera(video) {
   };
 }
 
+// A still that never arrives would lock up the shutter: give up and use a video frame.
+const within = (ms, p) => Promise.race([p, new Promise((_, no) => { setTimeout(() => no(new Error('timeout')), ms); })]);
+
 // Full-resolution still (ImageCapture), else the best video frame we can grab.
 export async function takePhoto(cam) {
   if (cam.ic) {
     try {
-      const caps = await cam.ic.getPhotoCapabilities();
+      const caps = await within(2000, cam.ic.getPhotoCapabilities());
       const opts = {};
       if (caps.imageWidth?.max) { opts.imageWidth = caps.imageWidth.max; opts.imageHeight = caps.imageHeight.max; }
       if (caps.fillLightMode?.includes('off')) opts.fillLightMode = 'off';
-      return await cam.ic.takePhoto(opts);
-    } catch {
-      try { return await cam.ic.takePhoto(); } catch { /* fall through to a video frame */ }
+      return await within(5000, cam.ic.takePhoto(opts));
+    } catch (err) {
+      if (err.message !== 'timeout') try { return await within(5000, cam.ic.takePhoto()); } catch { /* fall through to a video frame */ }
     }
   }
   const v = cam.video, c = document.createElement('canvas');

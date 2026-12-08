@@ -6,7 +6,7 @@ import * as store from './store.js';
 import * as sync from './sync.js';
 import { SPECIES } from './species.js';
 import { analyzeFrame, footprintChange } from './live.js';
-import { evaluate, photoChecks, PHOTO_LONG_SIDE } from './guide.js';
+import { evaluate, nextHold, photoChecks, PHOTO_LONG_SIDE } from './guide.js';
 import { openCamera, takePhoto, watchMotion } from './camera.js';
 import { combine, remeasure, adjustSpine, camera, lengthMM, photoPennyErrMM } from './engine.js';
 import { resized } from './photos.js';
@@ -264,20 +264,21 @@ async function cameraScreen() {
           <div><div class="tip-title" data-tip-title>Opening the camera…</div><div class="tip-sub" data-tip-sub></div></div>
         </div>
         <span class="tilt-badge glass" data-tilt hidden></span>
+        <button class="shutter" data-act="shutter" aria-label="Take a photo now" disabled></button>
+        <a class="btn primary cam-done" href="#result" data-done hidden></a>
       </div>
       <section class="cam-panel">
-        <div class="cam-head"><div class="cam-ready" data-ready>Getting ready</div><div class="dim s">auto-capture when all green</div></div>
+        <div class="cam-head"><div class="cam-ready" data-ready>Getting ready</div><div class="dim s">snaps when all green, or tap the button</div></div>
         <div class="meter" data-meter>${[0, 1, 2, 3].map(() => html`<i></i>`)}</div>
         <div class="checks" data-checks></div>
         <div class="shots" data-shots></div>
-        <button class="link center" data-act="manual">Take the photo myself instead</button>
       </section>
     </main>`,
     mount() {
       const video = app.querySelector('video'), canvas = app.querySelector('.overlay');
       const $ = (sel) => app.querySelector(sel);
       let cam = null, stopMotion = null, raf = 0, alive = true;
-      let motion = undefined, lastAnalysis = 0, prevGrid = null, stillSince = 0, holdStart = 0;
+      let motion = undefined, lastAnalysis = 0, prevGrid = null, hold = 0;
       let capturing = false, lastCapture = 0, ev = null, a0 = null;
       const work = document.createElement('canvas');
       const wctx = work.getContext('2d', { willReadFrequently: true });
@@ -296,8 +297,8 @@ async function cameraScreen() {
             <span>${x.status === 'processing' ? 'measuring…' : x.status === 'ok' ? html`${fmtIn(x.lengthMM)}″` : 'failed · why?'}</span></div>`);
         }
         $('[data-shots]').innerHTML = String(html`${slots}`);
-        const btn = $('[data-act="manual"]');
-        btn.textContent = ok ? `See ${them(a)} length (${ok} photo${ok > 1 ? 's' : ''})` : 'Take the photo myself instead';
+        $('[data-done]').hidden = !ok;
+        $('[data-done]').textContent = `Done (${ok})`;
         if (ok >= TARGET_PHOTOS && alive) { buzz([30, 60, 30]); go('#result'); }
       };
       sessionListener = () => {
@@ -309,11 +310,12 @@ async function cameraScreen() {
       const capture = async () => {
         if (capturing || !cam) return;
         if (s.shots.length >= MAX_ATTEMPTS) { toast('Lots of retakes. Check the pennies and the light, then try again.', 'warn'); return; }
-        capturing = true; holdStart = 0;
+        capturing = true; hold = 0; $('.shutter').disabled = true;
         $('.flash').classList.remove('go'); void $('.flash').offsetWidth; $('.flash').classList.add('go');
         buzz(30);
         try { addShot(await takePhoto(cam)); } catch (err) { toast(`Couldn’t take the photo: ${err.message}`, 'warn'); }
         lastCapture = performance.now(); capturing = false;
+        if (alive) $('.shutter').disabled = false;
       };
 
       const draw = (now) => {
@@ -354,9 +356,8 @@ async function cameraScreen() {
         g.beginPath(); g.arc(cx, cy, 40, 0, Math.PI * 2); g.fillStyle = 'rgba(14,21,17,0.28)'; g.fill();
         g.lineWidth = 2; g.strokeStyle = 'rgba(255,255,255,0.75)'; g.stroke();
         g.beginPath(); g.arc(cx, cy, 12, 0, Math.PI * 2); g.strokeStyle = '#fff'; g.stroke();
-        if (holdStart && ev.allOk) {
-          const p = Math.min(1, (now - holdStart) / 700);
-          g.beginPath(); g.arc(cx, cy, 40, -Math.PI / 2, -Math.PI / 2 + p * Math.PI * 2);
+        if (hold > 0) {
+          g.beginPath(); g.arc(cx, cy, 40, -Math.PI / 2, -Math.PI / 2 + hold * Math.PI * 2);
           g.lineWidth = 5; g.strokeStyle = LICHEN; g.stroke();
         }
         if (motion) {
@@ -416,6 +417,7 @@ async function cameraScreen() {
         raf = requestAnimationFrame(loop);
         if (!cam || !video.videoWidth) return;
         if (now - lastAnalysis > 80) {
+          const dt = Math.min(250, now - lastAnalysis);
           lastAnalysis = now;
           const vw = video.videoWidth, vh = video.videoHeight;
           const aw = vw >= vh ? 480 : 360, ah = Math.round((aw * vh) / vw);
@@ -426,12 +428,10 @@ async function cameraScreen() {
           // "still" = her footprint and the phone both steady
           const change = a0.body ? footprintChange(prevGrid, a0.body.grid) : 1;
           prevGrid = a0.body ? a0.body.grid : null;
-          const steady = change < 0.06 && (!motion || motion.spin < 12);
-          if (!steady) stillSince = 0; else if (!stillSince) stillSince = now;
-          if (ev.allOk && stillSince && now - stillSince > 300) {
-            if (!holdStart) holdStart = now;
-            if (now - holdStart > 700 && now - lastCapture > 1400 && goodShots(s).length + s.shots.filter((x) => x.status === 'processing').length < TARGET_PHOTOS) capture();
-          } else holdStart = 0;
+          const good = ev.allOk && change < 0.1 && (!motion || motion.spin < 12);
+          const wanted = goodShots(s).length + s.shots.filter((x) => x.status === 'processing').length < TARGET_PHOTOS;
+          hold = wanted && !capturing && now - lastCapture > 1400 ? nextHold(hold, good, dt) : 0;
+          if (hold >= 1 && good) capture();
           if (ev.allOk && !capturing && s.shots.length && now - lastCapture < 1400) ev.tip = { ...ev.tip, title: 'Got it. Hold for the next one.', sub: 'Four photos as she shifts, then the middle value wins.' };
           renderPanel();
         }
@@ -443,6 +443,7 @@ async function cameraScreen() {
           cam = await openCamera(video);
           if (!alive) { cam.stop(); return; }
           stopMotion = watchMotion((m) => { motion = m; });
+          $('.shutter').disabled = false;
           raf = requestAnimationFrame(loop);
         } catch (err) {
           $('[data-tip-title]').textContent = 'The camera didn’t open';
@@ -455,9 +456,7 @@ async function cameraScreen() {
         if (rm) { const [x] = s.shots.splice(+rm.dataset.remove, 1); URL.revokeObjectURL(x.url); renderShots(); }
         else if (why) toast(s.shots[+why.dataset.why].error, 'warn');
       });
-      app.querySelector('[data-act="manual"]').addEventListener('click', () => {
-        if (goodShots(s).length) go('#result'); else capture();
-      });
+      $('.shutter').addEventListener('click', capture);
       renderShots();
       return () => { alive = false; cancelAnimationFrame(raf); stopMotion?.(); cam?.stop(); };
     },

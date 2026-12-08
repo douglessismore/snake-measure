@@ -63,10 +63,15 @@ export function evaluate(a, motion, photoLong = PHOTO_LONG_SIDE) {
   else if (rPhoto != null && rPhoto < PENNY_R_MIN) tip = say('Lower the phone a little', 'Closer gives crisper penny edges, so a truer length.', { arrow: 'down' });
   else if (bunched) tip = say('Spread the pennies out', 'Move a few toward the corners. Wider spread, truer length.', { bunched: true });
   else if (!checks.pennies.ok) tip = say('Show at least 3 pennies', blocked ? 'Some pennies are touching her or cut off. Nudge them clear.' : 'Flat, fully in view, and not touching her.');
-  else tip = say('Perfect. Hold still.', 'It snaps on its own when she pauses.', { kind: 'good' });
+  else tip = say('Perfect. Hold still.', 'It snaps on its own, or tap the button.', { kind: 'good' });
 
   return { checks, nOk, allOk: nOk === 4 && a.trayFound, tip, rPhoto, tilt, spread, bunched, pennyHull };
 }
+
+// Auto-capture countdown, 0 to 1. Fills while everything is green and still, and
+// drains (rather than starting over) when it isn't: held in the hand, a check
+// flickers for a frame or two all the time.
+export const nextHold = (hold, good, dtMs) => Math.min(1, Math.max(0, hold + (good ? dtMs / 900 : -dtMs / 1200)));
 
 // The same checks on a finished photo (camera or gallery), from its measure()
 // result, for the "How sure is this?" card. Same limits as the live guide.

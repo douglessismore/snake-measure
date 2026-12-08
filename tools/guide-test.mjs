@@ -4,7 +4,7 @@
 // Run: python3 tools/dump_raw.py (once), then node tools/guide-test.mjs
 import { readFileSync } from 'node:fs';
 import { analyzeFrame } from '../docs/js/live.js';
-import { evaluate, photoChecks, MIN_SPREAD } from '../docs/js/guide.js';
+import { evaluate, nextHold, photoChecks, MIN_SPREAD } from '../docs/js/guide.js';
 import { measure, combine, photoPennyErrMM } from '../docs/js/engine.js';
 
 const ref = JSON.parse(readFileSync('testdata/raw/reference.json', 'utf8'));
@@ -46,6 +46,12 @@ for (const [k, r] of Object.entries(ref)) {
     bunched.bunched && !bunched.allOk && bunched.tip.title === 'Spread the pennies out',
     `spread ${(bunched.spread * 100).toFixed(1)}% < ${MIN_SPREAD * 100}%`);
 }
+
+// auto-capture countdown: frames 80 ms apart, some of them not green
+const secsToSnap = (isGood) => { let h = 0; for (let i = 0; i < 250; i++) { h = nextHold(h, isGood(i), 80); if (h >= 1) return (i * 80) / 1000; } return Infinity; };
+check('auto-capture: steady green snaps in about a second', secsToSnap(() => true) < 1.1);
+check('auto-capture: a flicker every few frames still snaps', secsToSnap((i) => i % 4 !== 0) < 3, `${secsToSnap((i) => i % 4 !== 0).toFixed(1)} s`);
+check('auto-capture: mostly not green never snaps', secsToSnap((i) => i % 3 === 0) === Infinity);
 
 // full photos: every check passes; the margin tightens with more photos and
 // widens when the pennies are bunched
