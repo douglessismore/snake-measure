@@ -2,65 +2,16 @@
 // comes from the photo just measured: her own skin, wrapped along the path she
 // takes; the actual pennies; the tray's colour.
 import { createGame } from './game.js';
+import { bodyShape, skinStrip, createRibbon } from './skin.js';
 
-const COLS = 1200, ROWS = 64;                    // skin texture: nose to tail × across
-const HEAD = 5;                                  // her head and neck, in body half-widths: kept in true proportion
 const END_S = 0.6;                               // seconds between her bump and the score
-const smooth = (a, k) => a.map((_, i) => { let s = 0, n = 0; for (let j = Math.max(0, i - k); j <= Math.min(a.length - 1, i + k); j++) { s += a[j]; n++; } return s / n; });
 const canvasOf = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
 
-// Her skin as a straight strip (never shown straight: it's only drawn along curves).
-// Nose at x = 0. Transparent outside her outline.
-function skinStrip(photo, spine, radiusPx, outline) {
-  // a penny touching her can bulge the outline: no wider than her usual width nearby
-  const r0s = Array.from(radiusPx), win = Math.round(r0s.length * 0.05);
-  const usual = r0s.map((_, i) => { const a = r0s.slice(Math.max(0, i - win), i + win + 1).sort((p, q) => p - q); return a[a.length >> 1]; });
-  const rad = smooth(r0s.map((r, i) => Math.min(r, usual[i] * 1.06)), 6), rMax = Math.max(...rad);
-  const k = Math.min(1, ROWS / (2 * rMax));      // shrink the photo to the strip's resolution
-  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
-  for (const [x, y] of spine) { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); }
-  x0 -= 2 * rMax; y0 -= 2 * rMax; x1 += 2 * rMax; y1 += 2 * rMax;
-  const w = Math.ceil((x1 - x0) * k), h = Math.ceil((y1 - y0) * k);
-  const src = canvasOf(w, h), sg = src.getContext('2d', { willReadFrequently: true });
-  sg.imageSmoothingQuality = 'high';
-  sg.setTransform(k, 0, 0, k, -x0 * k, -y0 * k);
-  sg.drawImage(photo, 0, 0);
-  sg.globalCompositeOperation = 'destination-in';  // cut her out along the outline that measured her
-  sg.beginPath(); outline.forEach(([x, y]) => sg.lineTo(x, y)); sg.closePath(); sg.fill();
-  sg.globalCompositeOperation = 'destination-out'; // and shave the green fringe
-  sg.lineWidth = 2 / k; sg.stroke();
-  const px = sg.getImageData(0, 0, w, h).data;
-
-  const cum = [0];
-  for (let i = 1; i < spine.length; i++) cum.push(cum[i - 1] + Math.hypot(spine[i][0] - spine[i - 1][0], spine[i][1] - spine[i - 1][1]));
-  const L = cum[cum.length - 1];
-  const at = (s) => {                            // [x, y, radius] at s px along the spine
-    let lo = 0, hi = cum.length - 1;
-    while (hi - lo > 1) { const m = (lo + hi) >> 1; if (cum[m] <= s) lo = m; else hi = m; }
-    const f = Math.min(1, Math.max(0, (s - cum[lo]) / Math.max(1e-9, cum[hi] - cum[lo])));
-    return [spine[lo][0] + f * (spine[hi][0] - spine[lo][0]), spine[lo][1] + f * (spine[hi][1] - spine[lo][1]), rad[lo] + f * (rad[hi] - rad[lo])];
-  };
-  const strip = canvasOf(COLS, ROWS), g = strip.getContext('2d'), out = g.createImageData(COLS, ROWS);
-  for (let c = 0; c < COLS; c++) {
-    const s = (c / (COLS - 1)) * L, [x, y, r0] = at(s);
-    const a = at(Math.max(0, s - rMax)), b = at(Math.min(L, s + rMax));
-    const d = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, nx = -(b[1] - a[1]) / d, ny = (b[0] - a[0]) / d;
-    const r = s < HEAD * rMax ? rMax : r0 * 1.1;   // her head is wider than the spine's inner radius says
-    for (let q = 0; q < ROWS; q++) {
-      const v = ((q + 0.5) / ROWS * 2 - 1) * rMax, o = (q * COLS + c) * 4;
-      const X = Math.min(w - 1, Math.max(0, Math.round((x + nx * v - x0) * k))), Y = Math.min(h - 1, Math.max(0, Math.round((y + ny * v - y0) * k))), i = (Y * w + X) * 4;
-      out.data[o] = px[i]; out.data[o + 1] = px[i + 1]; out.data[o + 2] = px[i + 2];
-      out.data[o + 3] = px[i + 3] * Math.min(1, Math.max(0, (r - Math.abs(v)) / (rMax * 0.08)));
-    }
-  }
-  g.putImageData(out, 0, 0);
-  return { strip, headCols: Math.min(0.4, (HEAD * rMax) / L) * COLS };
-}
 function pennySprites(photo, coins) {
   return coins.map(({ x, y, r }) => {
     const c = canvasOf(96, 96), g = c.getContext('2d');
     g.beginPath(); g.arc(48, 48, 47, 0, 2 * Math.PI); g.clip();
-    g.drawImage(photo, x - r, y - r, 2 * r, 2 * r, 0, 0, 96, 96);
+    g.drawImage(photo, x - r * 0.95, y - r * 0.95, 1.9 * r, 1.9 * r, 0, 0, 96, 96);
     return c;
   });
 }
@@ -76,21 +27,25 @@ function trayColour(photo, coins) {
 
 // canvas: sized by CSS. onChange(game): after each penny and at the start.
 // onOver(game): a moment after the round ends. Returns { restart, destroy }.
-export async function mountGame(canvas, { photoUrl, spine, radiusPx, outline, coins, startIn, onStart, onChange, onOver }) {
-  const photo = new Image();
-  photo.src = photoUrl;
+// shots: the photos measured, each { photoUrl, spine, cumMM, radiusPx, body, coins }.
+export async function mountGame(canvas, { shots, startIn, onStart, onChange, onOver }) {
+  // her skin comes from the photo that shows her outline best
+  const { shot, shape } = shots.map((q) => ({ shot: q, shape: bodyShape(q) })).reduce((a, b) => (b.shape.guessed < a.shape.guessed ? b : a));
+  const { coins } = shot, photo = new Image();
+  photo.src = shot.photoUrl;
   await photo.decode();
-  const { strip: skin, headCols } = skinStrip(photo, spine, radiusPx, outline), sprites = pennySprites(photo, coins), tray = trayColour(photo, coins);
+  const skin = skinStrip(photo, shape, coins), sprites = pennySprites(photo, coins), tray = trayColour(photo, coins);
   const dpr = Math.min(3, window.devicePixelRatio || 1), W = canvas.clientWidth, H = canvas.clientHeight;
   canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr);
-  const ctx = canvas.getContext('2d');
+  const ctx = canvas.getContext('2d'), ribbon = createRibbon(skin.canvas, W, H, dpr);
+  if (!ribbon) throw new Error('This browser can’t draw her.');
   const shade = (f) => `rgb(${tray.map((v) => Math.round(Math.min(255, v * f))).join(',')})`;
   const floor = ctx.createRadialGradient(W * 0.45, H * 0.35, 20, W / 2, H / 2, Math.max(W, H) * 0.75);
   floor.addColorStop(0, shade(0.95)); floor.addColorStop(1, shade(0.6));
 
   let game, running, gulps, endedAt, told, clock = 0;
   const reset = () => {
-    game = createGame({ w: W, h: H, startIn });
+    game = createGame({ w: W, h: H, startIn, girth: skin.girth });
     running = false; gulps = []; endedAt = null; told = false;
     game.onEat = () => { gulps.push(0); try { navigator.vibrate?.(18); } catch { /* not supported */ } onChange?.(game); };
     game.onOver = () => { endedAt = clock; try { navigator.vibrate?.([40, 60, 120]); } catch { /* not supported */ } };
@@ -98,23 +53,24 @@ export async function mountGame(canvas, { photoUrl, spine, radiusPx, outline, co
   };
 
   const drawBody = () => {
-    const { trail, bodyW } = game, n = game.bodyCount(), last = trail.length - 1;
-    ctx.beginPath();                              // soft shadow
-    for (let i = 0; i < n; i += 3) ctx.lineTo(trail[last - i][0] + 2, trail[last - i][1] + 4);
-    ctx.lineWidth = bodyW * 0.75; ctx.lineCap = ctx.lineJoin = 'round'; ctx.strokeStyle = 'rgba(0,0,0,0.28)'; ctx.stroke();
-    // skin column at i steps behind her nose: head true to life, the rest stretched to fit
-    const headN = Math.min(n * 0.4, (HEAD * bodyW * 0.62) / game.step);
-    const col = (i) => (i < headN ? (i / headN) * headCols : headCols + ((i - headN) / (n - headN)) * (COLS - headCols));
-    for (let i = n - 1; i >= 0; i--) {            // tail first, so her head ends up on top
-      const p = trail[last - i], f = trail[Math.min(last, last - i + 2)], b = trail[Math.max(0, last - i - 2)];
-      const d = Math.hypot(b[0] - f[0], b[1] - f[1]) || 1, ux = (b[0] - f[0]) / d, uy = (b[1] - f[1]) / d;   // toward her tail
+    const { trail, step, lengthPx, bodyW } = game, last = trail.length - 1;
+    // d px behind her nose; a little beyond either end carries straight on
+    const frac = running && !game.over ? game.acc / step : 1;       // glide between simulation steps
+    const at = (d) => {
+      const f = last - d / step - (1 - frac), i = Math.min(last - 1, Math.max(0, Math.floor(f))), u = f - i;
+      return [trail[i][0] + (trail[i + 1][0] - trail[i][0]) * u, trail[i][1] + (trail[i + 1][1] - trail[i][1]) * u];
+    };
+    const n = Math.round((lengthPx * (1 + 2 * skin.pad)) / 1.5), raw = [], widths = [];
+    for (let i = 0; i < n; i++) {
+      const d = lengthPx * ((i / (n - 1)) * (1 + 2 * skin.pad) - skin.pad);
       let fat = 1;
-      for (const q of gulps) fat += 0.45 * Math.exp(-(((i * game.step - q) / 11) ** 2));   // a penny going down
-      ctx.setTransform(ux * dpr, uy * dpr, -uy * dpr, ux * dpr, p[0] * dpr, p[1] * dpr);
-      const hh = bodyW * 0.62 * fat, c0 = Math.min(COLS - 2, col(i));
-      ctx.drawImage(skin, c0, 0, Math.max(1, Math.min((col(i + 1) - c0) * 1.6, COLS - c0)), ROWS, -game.step / 2, -hh, game.step * 1.9, 2 * hh);
+      for (const q of gulps) fat += 0.22 * Math.exp(-(((d - q) / (bodyW * 0.6)) ** 2));   // a penny going down
+      raw.push(at(d)); widths.push(skin.widthRatio * lengthPx * fat);
     }
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const k = Math.round((bodyW * 0.35) / 1.5);   // a body can't kink: round off tight turns
+    const pts = raw.map((_, i) => { const m = Math.min(k, i, n - 1 - i); let x = 0, y = 0; for (let j = i - m; j <= i + m; j++) { x += raw[j][0]; y += raw[j][1]; } return [x / (2 * m + 1), y / (2 * m + 1)]; });
+    ribbon.draw(pts, widths);
+    ctx.drawImage(ribbon.canvas, 0, 0, W, H);
   };
   const drawTongue = () => {
     if (clock % 2.2 > 0.35) return;
@@ -171,5 +127,5 @@ export async function mountGame(canvas, { photoUrl, spine, radiusPx, outline, co
 
   reset();
   raf = requestAnimationFrame(loop);
-  return { restart: reset, destroy: () => { cancelAnimationFrame(raf); window.removeEventListener('keydown', key); } };
+  return { restart: reset, destroy: () => { cancelAnimationFrame(raf); window.removeEventListener('keydown', key); ribbon.destroy(); } };
 }

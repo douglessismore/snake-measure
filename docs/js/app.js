@@ -232,8 +232,9 @@ async function setupScreen(id) {
     </main>`,
     mount() {
       const input = app.querySelector('[data-upload]');
-      input.addEventListener('change', () => {
-        const files = [...input.files].slice(0, 8);
+      input.addEventListener('change', async () => {
+        // read them now: phones can stop sharing a gallery photo moments after it's picked
+        const files = await Promise.all([...input.files].slice(0, 8).map(async (f) => new Blob([await f.arrayBuffer()], { type: f.type })));
         if (!files.length) return;
         newSession('upload');
         files.forEach((f) => addShot(f));
@@ -634,7 +635,7 @@ async function resultScreen() {
 async function playScreen() {
   const s = state.session, sum = s && sessionSummary(s);
   if (!sum) { go('#home'); return null; }
-  const a = state.animals.find((x) => x.id === s.animalId), geo = shotGeometry(sum.best);
+  const a = state.animals.find((x) => x.id === s.animalId);
   return {
     html: html`
     <main class="screen play">
@@ -655,11 +656,15 @@ async function playScreen() {
       const pennies = (g) => `${g.eaten} ${g.eaten === 1 ? 'penny' : 'pennies'}`;
       let game = null, alive = true;
       mountGame(q('.play-canvas'), {
-        photoUrl: sum.best.url, spine: geo.spine, radiusPx: geo.radiusPx, outline: sum.best.result.outline, coins: sum.best.result.coins, startIn: +fmtIn(sum.lengthMM),
+        shots: usedShots(s).map((x) => {
+          const r = x.result, g = shotGeometry(x);
+          return { photoUrl: x.url, ...g, cumMM: lengthMM(camera(r.width, r.height, r.focalPx), r.plane, g.spine, g.radiusPx).cum, body: r.body || r.outline, coins: r.coins };
+        }),
+        startIn: +fmtIn(sum.lengthMM),
         onStart: () => { q('[data-hint]').hidden = true; },
         onChange: (g) => { if (!alive) return; q('[data-in]').textContent = g.inches().toFixed(1); q('[data-n]').textContent = pennies(g); },
         onOver: (g) => { q('[data-final]').textContent = `${g.inches().toFixed(1)} inches, ${pennies(g)} eaten`; q('[data-over]').hidden = false; },
-      }).then((g) => { if (alive) game = g; else g.destroy(); });
+      }).then((g) => { if (alive) game = g; else g.destroy(); }, (err) => { if (alive) toast(`Couldn’t start the game: ${err.message}`, 'warn'); });
       q('[data-again]').addEventListener('click', () => { q('[data-over]').hidden = true; q('[data-hint]').hidden = false; game?.restart(); });
       return () => { alive = false; game?.destroy(); };
     },

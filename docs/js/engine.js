@@ -417,8 +417,13 @@ export function traceSpine(sm, smoothPx = 6.0, tonguePx = 31) {
   p = resample(tail.p, 1);
   const radius = p.map((q) => sampleGrid(dt, q));
   const shift = (q) => [q[0] + ox, q[1] + oy];
+  // her whole outline, thin tail tip included (the one above loses anything thinner than a tongue)
+  const ML = ip.label8(mask, w, h);
+  let whole = 1;
+  for (let k = 2; k <= ML.n; k++) if (ML.area[k] > ML.area[whole]) whole = k;
+  const body = ip.traceContour((i) => ML.lab[i] === whole, w, h, ML.first[whole]);
   return { spine: p.map(shift), radiusPx: radius, raw: raw.map(shift), RHead,
-    outline: contour.map(shift) };
+    outline: contour.map(shift), body: body.map(shift) };
 }
 
 // ---------------------------------------------------------------- length
@@ -489,7 +494,7 @@ export function measure(img, opts = {}) {
     width: w, height: h, focalPx: f,
     coins: coins.map(({ x, y, r, edge }) => ({ x, y, r, nEdge: edge.length })),
     plane: { n: plane.n, d: plane.d, tiltDeg: plane.tiltDeg, rmsMM: plane.rmsMM, coinRadiusErrMM: plane.coinRadiusErrMM },
-    spine: sp.spine, radiusPx: sp.radiusPx, outline: sp.outline,
+    spine: sp.spine, radiusPx: sp.radiusPx, outline: sp.outline, body: sp.body,
     touchesEdge: sm.touchesEdge, ms: Date.now() - t0,
   };
 }

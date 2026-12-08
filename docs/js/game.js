@@ -11,21 +11,23 @@ const PENNIES = 3;                    // on the tray at once
 
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 
-// w, h: tray size in px. bodyW: her width in px. startIn: her measured length.
-export function createGame({ w, h, bodyW = 23, pennyR = 15, startIn, rand = Math.random }) {
-  const startPx = Math.min(330, 0.45 * h), pxPerIn = startPx / startIn;
+// w, h: tray size in px. girth: her width ÷ her length. startIn: her measured length.
+export function createGame({ w, h, girth = 0.05, pennyR = 13, startIn, rand = Math.random }) {
+  const startPx = Math.min(480, 0.72 * h), pxPerIn = startPx / startIn;
   // trail: where her head has been, oldest first; the head is the last point.
   // Starts as a lazy S below the middle of the tray, heading up.
   const trail = [[0, 0]];
   const n0 = Math.round(startPx / STEP);
   for (let i = 1; i <= n0; i++) {
-    const a = -Math.PI / 2 + SLITHER * Math.sin(((i - n0) * STEP) / SLITHER_PX), [x, y] = trail[i - 1];
+    const a = -Math.PI / 2 + (0.4 + 0.8 * Math.min(1, ((n0 - i) * STEP) / 200)) * Math.sin(((i - n0) * STEP) / 34), [x, y] = trail[i - 1];
     trail.push([x + Math.cos(a) * STEP, y + Math.sin(a) * STEP]);
   }
-  const dx = w / 2 - trail[n0][0], dy = h * 0.4 - trail[n0][1];
+  const dx = w / 2 - trail[n0][0], dy = h * 0.24 - trail[n0][1];
   for (const p of trail) { p[0] += dx; p[1] += dy; }
 
-  const g = { w, h, bodyW, pennyR, trail, heading: -Math.PI / 2, target: -Math.PI / 2, lengthPx: startPx, eaten: 0, over: null, pennies: [], acc: 0, travel: 0 };
+  const g = { w, h, pennyR, trail, heading: -Math.PI / 2, target: -Math.PI / 2, lengthPx: startPx, eaten: 0, over: null, pennies: [], acc: 0, travel: 0 };
+  // she keeps her own proportions as she grows: width and turning circle grow with her
+  Object.defineProperty(g, 'bodyW', { get: () => g.lengthPx * girth });
   g.inches = () => startIn + g.eaten * PENNY_IN;
   g.speed = () => Math.min(SPEED_MAX, SPEED0 * SPEED_UP ** g.eaten);
   g.head = () => trail[trail.length - 1];
@@ -34,7 +36,7 @@ export function createGame({ w, h, bodyW = 23, pennyR = 15, startIn, rand = Math
   g.step = STEP;
 
   const spawn = () => {
-    const m = pennyR + 16, clear = pennyR + bodyW;
+    const m = pennyR + 16, clear = pennyR + g.bodyW;
     let best = null, bestD = -1;
     for (let k = 0; k < 40; k++) {     // take the first clear spot, or else the clearest one tried
       const x = m + rand() * (w - 2 * m), y = m + rand() * (h - 2 * m);
@@ -49,7 +51,7 @@ export function createGame({ w, h, bodyW = 23, pennyR = 15, startIn, rand = Math
   while (g.pennies.length < PENNIES) spawn();
 
   const advance = () => {
-    const turn = wrap(g.target - g.heading), max = STEP / TURN_R;
+    const turn = wrap(g.target - g.heading), max = STEP / (TURN_R * Math.sqrt(g.lengthPx / startPx)), bodyW = g.bodyW;
     g.heading = wrap(g.heading + Math.max(-max, Math.min(max, turn)));
     g.travel += STEP;
     const a = g.heading + SLITHER * Math.sin(g.travel / SLITHER_PX);
