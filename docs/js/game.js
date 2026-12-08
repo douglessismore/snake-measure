@@ -1,4 +1,4 @@
-// "Feed her pennies": the rules, with no drawing, so they can be tested without a
+// The snake game: the rules, with no drawing, so they can be tested without a
 // screen. She glides freely and steers toward a heading; her body follows the exact
 // path her head took. Each penny adds its own width, 3/4 inch, to her real length.
 // Touching the tray's rim or her own body ends the round.

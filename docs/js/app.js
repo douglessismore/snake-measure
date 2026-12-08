@@ -545,7 +545,7 @@ async function resultScreen() {
       ${ok.length > 1 ? html`<div class="shot-strip">${ok.map((x, i) => html`
         <button class="shot ${x === view ? 'on' : ''} ${x.included ? '' : 'out'}" data-shot="${i}" style="background-image:url('${x.url}')">
           <span>${x.included ? html`${fmtIn(x.lengthMM)}″` : 'left out'}</span></button>`)}</div>` : ''}
-      ${!svl && !s.adjust && !processing ? html`<a class="btn play-btn" href="#play">${icons.penny()} ${feedTitle(a)}</a>` : ''}
+      ${!svl && !s.adjust && !processing ? html`<a class="btn play-btn" href="#play">${icons.penny()} Play Snake with your actual snake</a>` : ''}
       <section class="card sure">
         <div class="dim s">How sure is this?</div>
         ${sum.n === 1 ? html`<div class="sure-row warn">${icons.alert()} Measured from 1 photo. 3 or 4 photos as ${isHer(a) ? 'she shifts' : `${a.name || 'it'} moves`} narrow the margin.</div>`
@@ -631,7 +631,6 @@ async function resultScreen() {
 // ================================================================= PLAY
 // The snake game, opened from the result: the snake just measured eats the pennies
 // that measured it. Back returns to the result, which is untouched.
-const feedTitle = (a) => `Feed ${isHer(a) ? 'her' : a.name || 'your snake'} pennies`;
 async function playScreen() {
   const s = state.session, sum = s && sessionSummary(s);
   if (!sum) { go('#home'); return null; }
@@ -639,7 +638,7 @@ async function playScreen() {
   return {
     html: html`
     <main class="screen play">
-      ${topBar('#result', feedTitle(a))}
+      ${topBar('#result', 'Snake, with your actual snake')}
       <div class="play-score"><span><span class="num" data-in></span> <span class="dim">inches</span></span><span class="dim" data-n></span></div>
       <div class="play-box">
         <canvas class="play-canvas" role="img" aria-label="Game: steer the snake to the pennies"></canvas>

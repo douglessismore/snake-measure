@@ -1,4 +1,4 @@
-// Draws and steers "Feed her pennies" (rules in game.js). Everything on the tray
+// Draws and steers The snake game (rules in game.js). Everything on the tray
 // comes from the photo just measured: her own skin, wrapped along the path she
 // takes; the actual pennies; the tray's colour.
 import { createGame } from './game.js';

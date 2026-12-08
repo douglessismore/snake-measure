@@ -1,4 +1,4 @@
-// Rules of "Feed her pennies". Run: node tools/game-test.mjs
+// Rules of The snake game. Run: node tools/game-test.mjs
 import { createGame, PENNY_IN } from '../docs/js/game.js';
 
 let fail = 0;
