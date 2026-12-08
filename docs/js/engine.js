@@ -485,7 +485,11 @@ export function measure(img, opts = {}) {
   if (coins.length < 3)
     throw new MeasureError('pennies', `Found ${coins.length} clear ${coins.length === 1 ? 'penny' : 'pennies'}. Need at least 3, flat and not touching her.`);
   const plane = solvePlane(cam, coins);
-  const sm = snakeMask(snake, candidates, w, h);
+  // Pale and orange scales give the cleanest outline. If they're only part of the
+  // animal (a dark or patterned one), take everything on the tray that isn't green.
+  let sm = snakeMask(snake, candidates, w, h);
+  const whole = snakeMask(off, candidates, w, h);
+  if (whole && !whole.touchesEdge && whole.areaPx > 1.35 * (sm ? sm.areaPx : 0)) sm = whole;
   if (!sm || sm.areaPx < 20000 * ((w * h) / REF_PIXELS)) throw new MeasureError('snake', 'Couldn’t find her on the tray.');
   const sp = traceSpine(sm);
   const { L, maxHeightMM } = lengthMM(cam, plane, sp.spine, sp.radiusPx);
