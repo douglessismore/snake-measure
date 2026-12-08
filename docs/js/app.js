@@ -195,7 +195,8 @@ async function homeScreen() {
 }
 
 // ================================================================= SETUP
-async function setupScreen() {
+async function setupScreen(id) {
+  if (id && animal(id)) { state.current = id; store.saveSettings({ current: id }); }   // #setup/hognose picks the animal
   const a = animal(), sp = speciesOf(a);
   return {
     html: html`
